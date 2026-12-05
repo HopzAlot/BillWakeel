@@ -150,4 +150,6 @@ def test_ground_truth_file_matches_schema(path):
 def test_ground_truth_units_match_meter_readings(path):
     """For electricity bills, current - previous reading must equal units consumed."""
     d = json.loads(path.read_text(encoding="utf-8"))
+    if d["meter_reading_current"] is None and d["meter_reading_previous"] is None:
+        pytest.skip("several meter registers: no single pair of readings to compare")
     assert d["meter_reading_current"] - d["meter_reading_previous"] == d["units_consumed"]
