@@ -1,0 +1,27 @@
+{
+  "utility": "electricity",
+  "provider": "LESCO",
+  "billing_month": "2026-06",
+  "issue_date": "2026-06-21",
+  "due_date": "2026-06-29",
+  "tariff_category": "A-1b(03)T",
+  "sanctioned_load_kw": 10.0,
+  "meter_reading_previous": null,
+  "meter_reading_current": null,
+  "units_consumed": null,
+  "charges": [
+    {
+      "name": "Total Electricity Charges",
+      "amount_pkr": 81251.21
+    },
+    {
+      "name": "Taxes",
+      "amount_pkr": 15903.79
+    }
+  ],
+  "arrears_pkr": null,
+  "total_payable_by_due_date": 97155.0,
+  "total_payable_after_due_date": 101218.0,
+  "low_confidence_fields": [],
+  "notes": "AMI net metering, time-of-use. Printed registers (previous-present, units): 12956-14285 (1,329); 4487-4947 (460); 13620-13620; 0-0. No single total of units is printed. MDI 5. Bill prints summary totals only. After-due 101,218 up to 02-Jul-26, 105,280 after. Low resolution."
+}

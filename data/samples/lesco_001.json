@@ -1,0 +1,43 @@
+{
+  "utility": "electricity",
+  "provider": "LESCO",
+  "billing_month": "2024-07",
+  "issue_date": "2024-07-23",
+  "due_date": "2024-08-05",
+  "tariff_category": "A-2a(04)",
+  "sanctioned_load_kw": 1.0,
+  "meter_reading_previous": 478,
+  "meter_reading_current": 478,
+  "units_consumed": 0,
+  "charges": [
+    {
+      "name": "Cost of electricity",
+      "amount_pkr": 0.39
+    },
+    {
+      "name": "Fixed charges",
+      "amount_pkr": 451.61
+    },
+    {
+      "name": "GST",
+      "amount_pkr": 81.0
+    },
+    {
+      "name": "Income tax",
+      "amount_pkr": 7.0
+    },
+    {
+      "name": "Extra tax",
+      "amount_pkr": 23.0
+    },
+    {
+      "name": "Further tax",
+      "amount_pkr": 18.0
+    }
+  ],
+  "arrears_pkr": null,
+  "total_payable_by_due_date": 581.0,
+  "total_payable_after_due_date": 626.0,
+  "low_confidence_fields": [],
+  "notes": "Commercial connection, zero units. LESCO charges total 452.00, government charges total 129. Read date 22-Jul-24."
+}
