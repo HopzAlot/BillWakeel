@@ -39,5 +39,5 @@ def test_load_samples_gas_returns_only_sngpl():
     assert names == ["sngpl_001", "sngpl_002", "sngpl_003", "sngpl_004"]
 
 
-def test_load_samples_all_returns_ten():
-    assert len(evaluation._load_samples("all")) == 10
+def test_load_samples_all_returns_fifteen():
+    assert len(evaluation._load_samples("all")) == 15
