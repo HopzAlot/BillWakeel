@@ -240,3 +240,13 @@ had been checked (data/samples/iesco_001 returns no findings, two warnings and a
 a billed Rs 7,626). Findings are cleared when the user edits the extraction, so they never sit beside changed values.
 VITE_MOCK_FINDINGS now turns mocking on only for "populated" or "empty", and the screen shows a "Demo data" label.
 Rejected: hiding the recalculated total (kept, with a label), and changing the backend or the API contract.
+
+## 2026-12-06: Independent guardrails verify findings before display (SCRUM-44)
+
+Added `backend/services/guardrails.py` to independently validate generated findings before they are displayed. A finding must have at least medium confidence, consistent arithmetic within the provisional Rs. 1 tolerance, an exact clause ID and text match in the correct DISCO's tariff index, and a clause effective for the bill's billing month. Its source URL must be a valid HTTP(S) URL and match the indexed chunk URL when one is available. An optional `trusted_urls` allowlist can further restrict accepted source URLs. Duplicate findings are removed. Findings containing accusatory wording (fraud, cheat, steal, illegal or scam) are rewritten in neutral language. Every rejected finding adds a warning to `FindingsResponse.warnings`.
+
+Added `check_bill()` to identify bills that cannot safely be checked, including unsupported utilities/providers, missing or invalid billing months, missing tariff details, invalid units/load, and missing charge lines. It also warns when extracted charge lines do not reconcile with the printed current bill total or when the bill is later than the latest quarterly adjustment recorded in the corpus.
+
+Rejected: allowing low-confidence or weakly supported findings through with a warning; they are withheld instead. The guardrails do not change the shared Finding/FindingsResponse contract or tariff retrieval implementation.
+
+Validation: 20 focused guardrail tests passed, and the full test suite passed in WSL2 (221 passed, 1 expected xfailed, 1 existing deprecation warning). Windows-native test execution remains affected by the existing Windows Application Control block on `torch_python.dll`.
