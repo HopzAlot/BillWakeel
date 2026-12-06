@@ -1,0 +1,39 @@
+{
+  "utility": "electricity",
+  "provider": "K-Electric",
+  "billing_month": "2026-01",
+  "issue_date": "2026-01-08",
+  "due_date": "2026-01-22",
+  "tariff_category": "A1-R",
+  "sanctioned_load_kw": 2.0,
+  "meter_reading_previous": 368,
+  "meter_reading_current": 446,
+  "units_consumed": 78,
+  "charges": [
+    {
+      "name": "Variable Upto 100 Units (Protected)",
+      "amount_pkr": 822.12
+    },
+    {
+      "name": "Uniform Quarterly Adjustment",
+      "amount_pkr": 25.72
+    },
+    {
+      "name": "Additional Surcharge (PHL)",
+      "amount_pkr": 33.54
+    },
+    {
+      "name": "Electricity Duty",
+      "amount_pkr": 13.22
+    },
+    {
+      "name": "Sales Tax u/s 3(1)",
+      "amount_pkr": 161.03
+    }
+  ],
+  "arrears_pkr": 493.08,
+  "total_payable_by_due_date": 1549.0,
+  "total_payable_after_due_date": 1594.0,
+  "low_confidence_fields": [],
+  "notes": "Protected slab printed. Arrears = current instalment amount 493.08; previous dues of 6,276.23 are under instalment. Current bill 1,055.63. After-due 1,594 for 23-25 Jan, 1,637 after."
+}
