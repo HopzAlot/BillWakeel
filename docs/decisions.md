@@ -240,3 +240,16 @@ had been checked (data/samples/iesco_001 returns no findings, two warnings and a
 a billed Rs 7,626). Findings are cleared when the user edits the extraction, so they never sit beside changed values.
 VITE_MOCK_FINDINGS now turns mocking on only for "populated" or "empty", and the screen shows a "Demo data" label.
 Rejected: hiding the recalculated total (kept, with a label), and changing the backend or the API contract.
+
+## 2026-12-08: Split charge lines compared once; unchecked lines named (SCRUM-41, edge case E3)
+A bill can print one component on several lines (k-electric_002 prints "Uniform Quarterly Adjustment"
+twice; time-of-use bills split energy into peak and off-peak). `ground_bill` compared each line with the
+whole expected amount, so a correctly billed component gave false findings. Lines are now grouped by
+component and their sum is compared once. One finding covers the group: its `charge_name` joins the printed
+names with " + " (e.g. "Qtr tariff adjustment + Qtr tariff adjustment") and `billed_amount_pkr` is the sum.
+No field or type changed, but the frontend (SCRUM-34/42) and the guardrails' duplicate check (SCRUM-44)
+should expect joined names. Two silent cases now add a warning: lines that match no component the app
+calculates (fuel adjustment, surcharges, summary-only lines such as "Total Electricity Charges"), so a
+summary-only bill like iesco_003 no longer looks clean; and a difference that cannot be tied to a published
+clause, which is still not shown as a finding. Known gap: if extraction reads one line twice, the copies are
+added together. K-Electric line names (E8) are not recognised yet, so no real bill exercises E3 so far.
