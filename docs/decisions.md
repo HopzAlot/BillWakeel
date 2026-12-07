@@ -252,3 +252,12 @@ The recalculate-and-ground logic moved from `get_findings` into `services/findin
 and after). It raises `TariffEngineError`, which the endpoint turns into 422 and the pipeline will turn into a
 skipped step. Not included: `detect_anomalies` (Swati), `verify_findings` (Ayesha), CRUD `list_history` (Baig).
 Open: the owners have not yet confirmed field names; changing one now needs the owner and the group.
+
+## 2026-12-07: Consumer status read from the bill, never inferred (SCRUM-51)
+Extraction prompt v2 fills `consumer_status` only when the bill prints it (Lifeline, Protected,
+Unprotected/Non-Protected), plus `reading_type` and `document_incomplete`. `build_calculation_input`
+passes the status to the engine, and `withhold_status_dependent_checks` now withholds nothing for A-1(a)
+when the status is known, so energy, fixed charge, GST, duty and QTA are all checked. When the bill does
+not print it, the 2026-11-25 behaviour stays: those charges are not checked and a warning says so.
+Rejected: working the status out from units or from which rate reproduces the energy charge, which
+reads the utility's own classification back and raised false findings before. v1 stays in the repo.
