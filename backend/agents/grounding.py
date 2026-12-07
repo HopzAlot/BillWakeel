@@ -28,7 +28,7 @@ from typing import Literal
 from config import settings
 from models.bill import BillExtraction, ChargeLine
 from models.finding import Finding, FindingsResponse
-from services.charge_names import CHARGE_NAME_ALIASES, normalize_charge_name
+from services.charge_names import charge_component_key, normalize_charge_name
 from services.gemini import GeminiError, extract_text, get_llm, invoke_with_retry
 from services.tariff_engine import BillCalculation
 from services.tariff_retrieval import retrieve
@@ -100,7 +100,7 @@ def _charge_key(charge_name: str) -> str:
     Exact alias match, not substring: "GST" and "GST on FPA" are different
     charges and must never land on the same key.
     """
-    canonical = CHARGE_NAME_ALIASES.get(normalize_charge_name(charge_name))
+    canonical = charge_component_key(charge_name)
     return canonical if canonical is not None else _slug(charge_name)
 
 
