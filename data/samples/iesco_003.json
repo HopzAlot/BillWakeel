@@ -1,0 +1,35 @@
+{
+  "utility": "electricity",
+  "provider": "IESCO",
+  "billing_month": "2026-10",
+  "issue_date": "2026-10-28",
+  "due_date": "2026-11-11",
+  "tariff_category": "A-1A(01)",
+  "sanctioned_load_kw": 1.0,
+  "meter_reading_previous": 25882,
+  "meter_reading_current": 26033,
+  "units_consumed": 151,
+  "charges": [
+    {
+      "name": "Total Electricity Charges",
+      "amount_pkr": 6086.0
+    },
+    {
+      "name": "Subsidies",
+      "amount_pkr": -855.0
+    },
+    {
+      "name": "Taxes",
+      "amount_pkr": 1021.0
+    },
+    {
+      "name": "Total FPA",
+      "amount_pkr": 307.0
+    }
+  ],
+  "arrears_pkr": 4000.0,
+  "total_payable_by_due_date": 10559.0,
+  "total_payable_after_due_date": 10821.0,
+  "low_confidence_fields": [],
+  "notes": "Category printed: Unprotected. Bill prints summary totals only, no itemised charges. Arrears printed as 4000/1. Current bill 6,252. After-due 10,821 till 16-Nov-26, 11,082 after."
+}
