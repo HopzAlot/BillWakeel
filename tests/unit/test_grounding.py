@@ -193,3 +193,76 @@ def test_tax_clause_without_its_own_source_is_dropped(ke_a1a_calculation, monkey
     extraction = _clean_extraction(gst_amount_pkr=EXACT_GST_PKR + 500)
 
     assert ground_bill("bill-1", extraction, ke_a1a_calculation).findings == []
+
+
+# --- E3: one component printed on several lines (Sprint 3) -----------------
+# K-Electric bill k-electric_002 prints "Uniform Quarterly Adjustment" twice
+# (0.18 and 5.42). The split amounts here add up to the same QTA as above.
+
+def _split_qta_extraction(first: float, second: float) -> BillExtraction:
+    extraction = _clean_extraction()
+    charges = [c for c in extraction.charges if c.name != "Qtr tariff adjustment"]
+    charges += [
+        ChargeLine(name="Qtr tariff adjustment", amount_pkr=first),
+        ChargeLine(name="Qtr tariff adjustment", amount_pkr=second),
+    ]
+    return extraction.model_copy(update={"charges": charges})
+
+
+def test_split_component_with_correct_sum_is_not_a_finding(ke_a1a_calculation):
+    extraction = _split_qta_extraction(-200.00, EXACT_QTA_PKR + 200.00)
+
+    response = ground_bill("bill-1", extraction, ke_a1a_calculation)
+
+    assert response.findings == []
+
+
+def test_split_component_with_wrong_sum_is_one_finding_on_the_sum(ke_a1a_calculation):
+    extraction = _split_qta_extraction(-200.00, EXACT_QTA_PKR + 300.00)  # sum is 100 too high
+
+    response = ground_bill("bill-1", extraction, ke_a1a_calculation)
+
+    assert len(response.findings) == 1
+    finding = response.findings[0]
+    assert finding.charge_name == "Qtr tariff adjustment + Qtr tariff adjustment"
+    assert finding.billed_amount_pkr == pytest.approx(EXACT_QTA_PKR + 100)
+    assert finding.expected_amount_pkr == pytest.approx(EXACT_QTA_PKR)
+    assert finding.difference_pkr == pytest.approx(100.0)
+
+
+# --- Lines the app cannot check are named, never silently skipped ----------
+
+def test_unmodelled_lines_are_listed_as_not_checked(ke_a1a_calculation):
+    response = ground_bill("bill-1", _clean_extraction(), ke_a1a_calculation)
+
+    not_checked = [w for w in response.warnings if "were not checked" in w]
+    assert len(not_checked) == 1
+    assert "Fuel price adjustment" in not_checked[0]
+    assert "GST," not in not_checked[0] and "Fixed charges" not in not_checked[0]
+
+
+def test_summary_only_bill_says_nothing_was_checked(ke_a1a_calculation):
+    # The summary lines printed on sample iesco_003.
+    extraction = _clean_extraction().model_copy(update={"charges": [
+        ChargeLine(name="Total Electricity Charges", amount_pkr=6086.0),
+        ChargeLine(name="Subsidies", amount_pkr=-855.0),
+        ChargeLine(name="Taxes", amount_pkr=1021.0),
+        ChargeLine(name="Total FPA", amount_pkr=307.0),
+    ]})
+
+    response = ground_bill("bill-1", extraction, ke_a1a_calculation)
+
+    assert response.findings == []
+    assert any(
+        "Total Electricity Charges, Subsidies, Taxes, Total FPA" in w for w in response.warnings
+    )
+
+
+def test_difference_without_a_citation_is_reported_not_hidden(ke_a1a_calculation, monkeypatch):
+    monkeypatch.setattr("agents.grounding.retrieve", lambda *a, **k: [])
+    extraction = _clean_extraction(gst_amount_pkr=EXACT_GST_PKR + 500)
+
+    response = ground_bill("bill-1", extraction, ke_a1a_calculation)
+
+    assert response.findings == []
+    assert any(w.startswith("GST differs") for w in response.warnings)
