@@ -23,9 +23,10 @@ from services.tariff_engine import TariffEngineError
 # through unchanged.
 _CODE_RE = re.compile(r"^([A-Za-z]+)-?(\d+)\(?([a-zA-Z]?)\)?")
 
-# Consumer status (lifeline/protected/unprotected) isn't in the extraction
-# schema yet (SCRUM-51), and only A-1(a) splits its rates by it. Until it is,
-# nothing that depends on it is checked: guessing it raised false findings.
+# Consumer status (lifeline/protected/unprotected): only A-1(a) splits its
+# rates by it. Extraction prompt v2 (SCRUM-51) reads it when the bill prints
+# it. When the bill does not, nothing that depends on it is checked: guessing
+# it raised false findings.
 _STATUS_SPLIT_CODE = "A-1(a)"
 _PROTECTED_MAX_UNITS = 200
 
@@ -80,6 +81,7 @@ def build_calculation_input(
         tariff_code=tariff_code,
         monthly_units=extraction.units_consumed,
         sanctioned_load_kw=extraction.sanctioned_load_kw,
+        consumer_status=extraction.consumer_status,
         billing_month=extraction.billing_month,
         billed_surcharges_pkr=sum(
             charge.amount_pkr for charge in extraction.charges if is_surcharge(charge.name)
@@ -101,8 +103,13 @@ def withhold_status_dependent_checks(
     Returns (input, warnings, unverifiable), where `unverifiable` names the
     components that must not be flagged. A status is filled in only so a
     total can be calculated; it is not a claim about the consumer.
+
+    When extraction read the status off the bill (SCRUM-51), every charge
+    is checked against that status and nothing is withheld.
     """
     if calc_input.tariff_code != _STATUS_SPLIT_CODE:
+        return calc_input, [], frozenset()
+    if calc_input.consumer_status is not None:
         return calc_input, [], frozenset()
 
     units = calc_input.monthly_units
