@@ -7,3 +7,4 @@ Every prompt change gets a new version file and a line here. Never edit a releas
 | 2026-10-23 | extraction | v1 | SCRUM-13 | Initial extraction prompt |
 | 2026-11-25 | grounding | v1 | SCRUM-31 | Initial grounding prompt: phrase one pre-verified discrepancy, non-accusatory wording only |
 | 2026-12-07 | extraction | v2 | SCRUM-51 | Read consumer_status, reading_type and document_incomplete from the bill; never guess consumer_status; privacy rule: no personal or account identifiers in any field; by-due vs "Till"/"After" totals; sanctioned load never MDI; units null for several meter rows without a printed total; redaction is not incompleteness |
+| 2026-12-09 | letter | v1 | SCRUM-38 | Initial dispute letter prompt: the model writes only the opening, linking and closing sentences, with no numbers, names or links; code inserts every fact |
