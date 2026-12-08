@@ -29,6 +29,12 @@ _CODE_RE = re.compile(r"^([A-Za-z]+)-?(\d+)\(?([a-zA-Z]?)\)?")
 # it raised false findings.
 _STATUS_SPLIT_CODE = "A-1(a)"
 _PROTECTED_MAX_UNITS = 200
+_LIFELINE_MAX_UNITS = 100
+
+# A status that cannot apply at this month's units is almost always a misread
+# (or a wrong correction in the form). Ask the user to check it rather than
+# fail later with an engine error such as "above the last slab".
+_STATUS_UNIT_LIMITS = {"lifeline": _LIFELINE_MAX_UNITS, "protected": _PROTECTED_MAX_UNITS}
 
 
 # Bills print the company's full name, often with "Ltd" or the short code
@@ -75,6 +81,8 @@ def build_calculation_input(
     if extraction.sanctioned_load_kw is None:
         raise TariffEngineError("bill has no sanctioned_load_kw; cannot recalculate")
 
+    check_status_fits_units(extraction.consumer_status, extraction.units_consumed)
+
     warnings: list[str] = []
     calc_input = TariffCalculationInput(
         disco=disco,
@@ -93,6 +101,18 @@ def build_calculation_input(
             "(e.g. the current quarter's QTA) will be skipped rather than guessed."
         )
     return calc_input, warnings
+
+
+def check_status_fits_units(consumer_status: str | None, units: float) -> None:
+    """Raise a plain-language `TariffEngineError` when the consumer status
+    cannot apply at this many units (protected above 200, lifeline above 100)."""
+    limit = _STATUS_UNIT_LIMITS.get(consumer_status or "")
+    if limit is not None and units > limit:
+        raise TariffEngineError(
+            f"The bill was read as a {consumer_status} consumer, but {units:g} units is "
+            f"more than the {limit}-unit limit for {consumer_status} consumers. Please check "
+            "the consumer status printed on the bill, correct it if needed, and check again."
+        )
 
 
 def withhold_status_dependent_checks(
