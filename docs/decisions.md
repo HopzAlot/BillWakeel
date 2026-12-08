@@ -280,3 +280,10 @@ usage history printed on iesco_001 (no flag) and iesco_002 (323 units vs 172, fl
 trigger a real-but-expected spike (a same-month-last-year baseline needs 12 months of history); the live app
 only has history once SCRUM-42 stores it, until then only `estimated_reading` can fire. Rejected for v1: an
 LLM-written explanation (can come later as prompts/anomaly/v1.md).
+
+## 2026-12-09: Anomaly baseline checks last year's month and uses 12 months of history (SCRUM-37, review of PR #35)
+iesco_002 (July 2026, 323 units) was flagged against a Jan-Jun median of 172, but the same bill shows July
+2025 at 532: normal summer use. When the same month last year is in history, a spike (units or amount) must
+now also be at least 1.5x and 50 units (Rs 1,000) above that month, and the explanation names it. Only bills
+from the 12 months before the current one are used, so a bill from two years ago is neither baseline nor
+"last year". The amount-spike text no longer says usage did not rise when this month's units are unknown.
