@@ -261,3 +261,9 @@ when the status is known, so energy, fixed charge, GST, duty and QTA are all che
 not print it, the 2026-11-25 behaviour stays: those charges are not checked and a warning says so.
 Rejected: working the status out from units or from which rate reproduces the energy charge, which
 reads the utility's own classification back and raised false findings before. v1 stays in the repo.
+Review follow-up (PR #31): v2 also forbids personal and account identifiers in every field, including
+`notes` (Sprint 3 brief section 11). A status that cannot apply at the bill's units (protected above 200,
+lifeline above 100) now stops the check with a plain message asking the user to check the status, instead
+of an engine error such as "above the last slab". Only iesco_003 (Unprotected) and k-electric_001
+(Protected) print a status, so only their ground truth sets `consumer_status`; the extraction eval now
+scores it, which also checks that v2 returns null where the bill prints none.

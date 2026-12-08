@@ -75,3 +75,65 @@ def test_extraction_uses_prompt_v2_and_it_covers_the_new_fields():
     prompt = extraction_agent._load_prompt()
     for field in ("consumer_status", "reading_type", "document_incomplete"):
         assert f"`{field}`" in prompt
+
+
+# --- Review fixes on PR #31 -------------------------------------------------
+
+import re
+
+from services.bill_to_tariff import check_status_fits_units
+from services.findings_service import compute_findings
+from services.tariff_engine import TariffEngineError
+
+
+@pytest.mark.parametrize("status, units", [("protected", 323), ("protected", 201), ("lifeline", 101)])
+def test_status_that_cannot_fit_the_units_asks_the_user_to_check(status, units):
+    with pytest.raises(TariffEngineError, match="Please check the consumer status"):
+        check_status_fits_units(status, units)
+
+
+@pytest.mark.parametrize("status, units", [
+    ("protected", 200), ("lifeline", 100), ("unprotected", 323), (None, 323),
+])
+def test_status_that_fits_the_units_is_accepted(status, units):
+    check_status_fits_units(status, units)
+
+
+def test_iesco_002_read_as_protected_gives_a_plain_message_not_a_slab_error():
+    data = json.loads((SAMPLES / "iesco_002.json").read_text())
+    extraction = BillExtraction.model_validate(data).model_copy(update={"consumer_status": "protected"})
+
+    with pytest.raises(TariffEngineError) as err:
+        compute_findings("iesco_002", extraction)
+
+    assert "Please check the consumer status" in str(err.value)
+    assert "last slab" not in str(err.value)
+
+
+@pytest.mark.parametrize("sample, status", [("iesco_003", "unprotected"), ("k-electric_001", "protected")])
+def test_samples_record_the_status_their_image_prints(sample, status):
+    data = json.loads((SAMPLES / f"{sample}.json").read_text())
+    assert BillExtraction.model_validate(data).consumer_status == status
+
+
+def test_prompt_v2_has_the_privacy_rule():
+    prompt = extraction_agent._load_prompt()
+    assert "Privacy:" in prompt
+    for identifier in ("names", "addresses", "CNIC", "account or reference numbers", "meter\n  numbers"):
+        assert identifier in prompt
+    assert "`notes`" in prompt.split("Privacy:")[1]
+
+
+_PERSONAL_DATA = [
+    re.compile(r"\b\d{5}-\d{7}-\d\b"),     # CNIC
+    re.compile(r"\b03\d{2}-?\d{7}\b"),     # mobile number
+    re.compile(r"\b\d{12,}\b"),            # reference / account numbers
+]
+
+
+@pytest.mark.parametrize("path", sorted(SAMPLES.glob("*.json")), ids=lambda p: p.stem)
+def test_sample_ground_truth_holds_no_personal_identifiers(path):
+    data = json.loads(path.read_text())
+    text = json.dumps({k: v for k, v in data.items() if k in ("notes", "charges", "provider")})
+    for pattern in _PERSONAL_DATA:
+        assert not pattern.search(text), f"{path.name} looks like it holds personal data: {pattern.pattern}"
