@@ -253,3 +253,19 @@ calculates (fuel adjustment, surcharges, summary-only lines such as "Total Elect
 summary-only bill like iesco_003 no longer looks clean; and a difference that cannot be tied to a published
 clause, which is still not shown as a finding. Known gap: if extraction reads one line twice, the copies are
 added together. K-Electric line names (E8) are not recognised yet, so no real bill exercises E3 so far.
+
+## 2026-12-08: K-Electric charge names recognised (SCRUM-41, edge case E8)
+K-Electric prints "Sales Tax u/s 3(1)" (GST; section 3(1) of the Sales Tax Act 1990 is the standard rate),
+"Uniform Quarterly Adjustment" (QTA), "Variable Peak"/"Variable Off Peak", and its energy line with the slab
+in the name, e.g. "Variable Upto 100 Units (Protected)". None was recognised, so those lines were silently not
+checked. They now map by exact wording, plus one narrow pattern for the slab-named energy line that refuses any
+name mentioning a tax, duty, surcharge or adjustment. `charge_component_key` in `services/charge_names.py` is
+now the one place that decides this. Evidence, sample k-electric_001 (read as A-1(a) protected): energy 822.12
+and QTA 25.72 match the engine exactly. Found on the same bill, not fixed here:
+(1) It was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set a Rs. 200/kW fixed charge for protected
+households; the bill prints no fixed charge and says the rebasing will be adjusted later, so its GST (161.03,
+18% of energy + QTA + PHL surcharge + duty) would get a false finding. Recorded as a strict xfail; it belongs
+to E2 (SCRUM-44), which should compare the issue date with the tariff's notification date, not only its
+effective date. (2) K-Electric duty is 1.5% of energy + QTA + PHL surcharge (13.22); the engine uses energy
+only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from the
+app until E7 maps "A1-R".
