@@ -287,3 +287,9 @@ iesco_002 (July 2026, 323 units) was flagged against a Jan-Jun median of 172, bu
 now also be at least 1.5x and 50 units (Rs 1,000) above that month, and the explanation names it. Only bills
 from the 12 months before the current one are used, so a bill from two years ago is neither baseline nor
 "last year". The amount-spike text no longer says usage did not rise when this month's units are unknown.
+Second review (PR #35): a same-month-last-year bill is used only when its units (or amount) are above 0;
+a zero month, such as the empty months in k-electric_001's history, says nothing about the season and is
+ignored, so the 6-month median decides alone. A billing month that is not YYYY-MM (the form accepts any
+text) is treated as missing: no history, no crash, but an estimated reading is still flagged; history bills
+with such a month are skipped. The amount text says usage did not rise as much only when units are known
+and did not spike against the median.
