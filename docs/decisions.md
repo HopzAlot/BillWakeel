@@ -36,3 +36,16 @@ approximate total. A sanctioned load outside the tariff's range is returned as a
 error, because some load limits in the data still need checking. A recalculated total within
 Rs. 1 of the billed total counts as a match; provisional until real bills are checked. Rejected:
 Decimal arithmetic (rounding every line to paisa is enough at bill scale).
+
+## 2026-12-09: Extraction v2 tightened from its own eval (SCRUM-51, second review of PR #31)
+The first v2 eval (kept as docs/eval/2026-12-09-extraction-electricity-v2-before-review.md) showed v2
+guessing in four places, so v2 (not yet merged) was tightened rather than released as is:
+(1) k-electric_002's header is cropped, and v2 returned the MDI value 1 as the sanctioned load; the load now
+comes only from its own label and is null when that is not visible. (2) lesco_002 is net metering with four
+meter registers and no printed total; v2 returned the first register (1,329) as the bill's units. With several
+meter rows and no printed total, units and both readings are now null. (3) iesco_001's by-due total was read
+from the after-due line (7,935 for 7,626), and four bills took the later "After <date>" amount as the first
+after-due total (the known v1 bug); both labels are now spelled out. (4) Black redaction boxes are not an
+incomplete bill. The eval now also scores `reading_type` and `document_incomplete` (k-electric_002 is the
+only incomplete sample; none marks its reading type), takes `--prompt` to run an older version on the same
+bills, names its results file by prompt version and writes UTF-8 (Windows wrote "—" as an invalid byte).
