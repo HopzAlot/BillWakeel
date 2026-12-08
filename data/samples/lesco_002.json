@@ -9,6 +9,9 @@
   "meter_reading_previous": null,
   "meter_reading_current": null,
   "units_consumed": null,
+  "consumer_status": null,
+  "reading_type": null,
+  "document_incomplete": false,
   "charges": [
     {
       "name": "Total Electricity Charges",
