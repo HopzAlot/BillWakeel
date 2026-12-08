@@ -14,6 +14,10 @@ Three flags, matching `models.anomaly.AnomalyFlag`:
   bills while units are not. If units also spiked, the consumption flag
   already explains the higher bill, so the amount is not flagged twice.
 
+Only bills from the 12 months before this one are used. When the same month
+last year is among them, a spike must also be well above that month, so normal
+seasonal use (e.g. summer air conditioning) is not flagged.
+
 Flags are a prompt to check, never a claim that the bill is wrong.
 """
 
@@ -28,6 +32,8 @@ from models.bill import BillExtraction
 # How many earlier bills form the baseline, and how many are needed at all.
 BASELINE_MONTHS = 6
 MIN_HISTORY = 3
+# Bills older than this many months before the current one are ignored.
+HISTORY_WINDOW_MONTHS = 12
 
 # A month counts as a spike when it is at least this many times the baseline...
 SPIKE_RATIO = 1.5
@@ -49,34 +55,61 @@ def detect_anomalies(
         flags.append(_estimated_reading_flag(current))
 
     past = _earlier_bills(current, history)
+    last_year = _same_month_last_year(current, history)
 
-    units_flag = _consumption_spike(current, past)
+    units_flag = _consumption_spike(current, past, last_year)
     if units_flag is not None:
         flags.append(units_flag)
     else:
-        amount_flag = _amount_spike(current, past)
+        amount_flag = _amount_spike(current, past, last_year)
         if amount_flag is not None:
             flags.append(amount_flag)
 
     return flags
 
 
-def _earlier_bills(
+def _months_before(month: str, count: int) -> str:
+    """"2026-07", 12 -> "2025-07"."""
+    year, mon = int(month[:4]), int(month[5:7])
+    index = year * 12 + (mon - 1) - count
+    return f"{index // 12:04d}-{index % 12 + 1:02d}"
+
+
+def _window(
     current: BillExtraction, history: list[BillExtraction]
-) -> list[BillExtraction]:
-    """Most recent first, at most BASELINE_MONTHS, one per month."""
+) -> dict[str, BillExtraction]:
+    """Bills of the same utility from the 12 months before ``current``, one per month."""
     if current.billing_month is None:
-        return []
+        return {}
+    oldest = _months_before(current.billing_month, HISTORY_WINDOW_MONTHS)
     by_month: dict[str, BillExtraction] = {}
     for bill in history:
         if (
             bill.billing_month is not None
-            and bill.billing_month < current.billing_month
+            and oldest <= bill.billing_month < current.billing_month
             and bill.utility == current.utility
         ):
             by_month[bill.billing_month] = bill
+    return by_month
+
+
+def _earlier_bills(
+    current: BillExtraction, history: list[BillExtraction]
+) -> list[BillExtraction]:
+    """Most recent first, at most BASELINE_MONTHS, from the last 12 months."""
+    by_month = _window(current, history)
     recent = sorted(by_month, reverse=True)[:BASELINE_MONTHS]
     return [by_month[month] for month in recent]
+
+
+def _same_month_last_year(
+    current: BillExtraction, history: list[BillExtraction]
+) -> Optional[BillExtraction]:
+    if current.billing_month is None:
+        return None
+    return _window(current, history).get(
+        _months_before(current.billing_month, HISTORY_WINDOW_MONTHS)
+    )
 
 
 def _current_charges_pkr(bill: BillExtraction) -> Optional[float]:
@@ -95,7 +128,9 @@ def _is_spike(observed: float, baseline: float, min_increase: float) -> bool:
 
 
 def _consumption_spike(
-    current: BillExtraction, past: list[BillExtraction]
+    current: BillExtraction,
+    past: list[BillExtraction],
+    last_year: Optional[BillExtraction],
 ) -> Optional[AnomalyFlag]:
     values = [b.units_consumed for b in past if b.units_consumed is not None]
     if current.units_consumed is None or len(values) < MIN_HISTORY:
@@ -108,6 +143,14 @@ def _consumption_spike(
         return None
 
     unit = "HM3" if current.utility == "gas" else "units"
+    last_year_text = ""
+    if last_year is not None and last_year.units_consumed is not None:
+        if not _is_spike(observed, last_year.units_consumed, min_increase):
+            return None  # in line with the same month last year: seasonal
+        last_year_text = (
+            f" It is also well above the {last_year.units_consumed:g} {unit} "
+            f"of {last_year.billing_month}."
+        )
     return AnomalyFlag(
         kind="consumption_spike",
         billing_month=current.billing_month,
@@ -116,14 +159,16 @@ def _consumption_spike(
         explanation=(
             f"This bill shows {observed:g} {unit}, about {observed / baseline:.1f} times "
             f"your usual {baseline:g} {unit} (the middle value of your last "
-            f"{len(values)} bills). This can be real extra use, for example in summer, "
-            "but it is worth checking that the meter reading on the bill matches your meter."
+            f"{len(values)} bills).{last_year_text} This can be real extra use, but it is "
+            "worth checking that the meter reading on the bill matches your meter."
         ),
     )
 
 
 def _amount_spike(
-    current: BillExtraction, past: list[BillExtraction]
+    current: BillExtraction,
+    past: list[BillExtraction],
+    last_year: Optional[BillExtraction],
 ) -> Optional[AnomalyFlag]:
     observed = _current_charges_pkr(current)
     values = [v for v in (_current_charges_pkr(b) for b in past) if v is not None]
@@ -134,6 +179,18 @@ def _amount_spike(
     if not _is_spike(observed, baseline, MIN_AMOUNT_INCREASE_PKR):
         return None
 
+    last_year_amount = _current_charges_pkr(last_year) if last_year is not None else None
+    if last_year_amount is not None and not _is_spike(
+        observed, last_year_amount, MIN_AMOUNT_INCREASE_PKR
+    ):
+        return None  # in line with the same month last year: seasonal
+
+    # Only say usage did not rise as much when we know this month's units.
+    usage_text = (
+        ", while your usage did not rise by as much"
+        if current.units_consumed is not None
+        else ""
+    )
     return AnomalyFlag(
         kind="amount_spike",
         billing_month=current.billing_month,
@@ -142,7 +199,7 @@ def _amount_spike(
         explanation=(
             f"This month's charges are Rs {observed:,.0f}, about {observed / baseline:.1f} "
             f"times your usual Rs {baseline:,.0f} (the middle value of your last "
-            f"{len(values)} bills), while your usage did not rise by as much. A tariff, "
+            f"{len(values)} bills){usage_text}. A tariff, "
             "tax or adjustment change can cause this; the findings show which "
             "charges were checked against the published tariff."
         ),

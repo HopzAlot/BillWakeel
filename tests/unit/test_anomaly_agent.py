@@ -25,8 +25,17 @@ IESCO_002_HISTORY = _history(
 )
 
 
-def test_iesco_002_july_is_a_consumption_spike():
-    flags = detect_anomalies(_bill("2026-07", 323), IESCO_002_HISTORY)
+# The same history without July 2025, so there is no same-month-last-year bill.
+IESCO_002_NO_LAST_JULY = [b for b in IESCO_002_HISTORY if b.billing_month != "2025-07"]
+
+
+def test_iesco_002_july_is_normal_summer_use_not_a_spike():
+    # 323 units is well above the Jan-Jun 2026 median (172), but July 2025 was 532.
+    assert detect_anomalies(_bill("2026-07", 323), IESCO_002_HISTORY) == []
+
+
+def test_iesco_002_july_without_last_july_is_a_consumption_spike():
+    flags = detect_anomalies(_bill("2026-07", 323), IESCO_002_NO_LAST_JULY)
 
     assert [f.kind for f in flags] == ["consumption_spike"]
     flag = flags[0]
@@ -34,6 +43,13 @@ def test_iesco_002_july_is_a_consumption_spike():
     assert flag.baseline == 172  # median of Jan-Jun 2026: 131 140 163 181 217 285
     assert "323 units" in flag.explanation and "172 units" in flag.explanation
     assert isinstance(flag, AnomalyFlag)
+
+
+def test_spike_well_above_last_year_too_is_flagged_and_says_so():
+    flags = detect_anomalies(_bill("2026-07", 900), IESCO_002_HISTORY)
+
+    assert [f.kind for f in flags] == ["consumption_spike"]
+    assert "532 units of 2025-07" in flags[0].explanation
 
 
 def test_iesco_001_april_is_not_a_spike():
@@ -49,7 +65,7 @@ def test_estimated_reading_is_flagged_even_without_history():
 
 
 def test_estimated_reading_and_spike_are_both_flagged():
-    flags = detect_anomalies(_bill("2026-07", 323, reading_type="estimated"), IESCO_002_HISTORY)
+    flags = detect_anomalies(_bill("2026-07", 323, reading_type="estimated"), IESCO_002_NO_LAST_JULY)
     assert [f.kind for f in flags] == ["estimated_reading", "consumption_spike"]
 
 
@@ -59,6 +75,21 @@ def test_amount_spike_when_units_are_flat():
 
     assert [f.kind for f in flags] == ["amount_spike"]
     assert flags[0].observed == 11000 and flags[0].baseline == 5000
+    assert "usage did not rise" in flags[0].explanation
+
+
+def test_amount_spike_text_does_not_talk_about_usage_when_units_are_unknown():
+    history = [_bill(f"2026-0{m}", 150, payable=5000) for m in range(1, 7)]
+    flags = detect_anomalies(_bill("2026-07", None, payable=11000), history)
+
+    assert [f.kind for f in flags] == ["amount_spike"]
+    assert "usage" not in flags[0].explanation
+
+
+def test_amount_in_line_with_last_year_is_not_flagged():
+    history = [_bill(f"2026-0{m}", 150, payable=5000) for m in range(1, 7)]
+    history.append(_bill("2025-07", 150, payable=10000))
+    assert detect_anomalies(_bill("2026-07", 155, payable=11000), history) == []
 
 
 def test_amount_is_not_flagged_again_when_units_explain_it():
@@ -94,12 +125,24 @@ def test_only_earlier_bills_of_the_same_utility_count():
 
 
 def test_baseline_uses_only_the_last_six_months():
-    # Big summer months a year ago must not hide a spike now.
+    # Big months earlier in the year must not hide a spike now.
     history = _history(
-        m2025_07=900, m2025_08=900, m2025_09=900,
+        m2025_08=900, m2025_09=900, m2025_10=900,
         m2026_01=100, m2026_02=100, m2026_03=100, m2026_04=100, m2026_05=100, m2026_06=100,
     )
     assert detect_anomalies(_bill("2026-07", 300), history)[0].baseline == 100
+
+
+def test_bills_older_than_twelve_months_are_ignored():
+    old = _history(m2024_04=100, m2024_05=100, m2024_06=100, m2025_06=100)
+    # Only 2025-07 onwards counts for 2026-07; these four are all older, so no baseline.
+    assert detect_anomalies(_bill("2026-07", 400), old) == []
+
+
+def test_same_month_two_years_ago_is_not_used_as_last_year():
+    history = _history(m2024_07=900, m2026_04=100, m2026_05=100, m2026_06=100)
+    flags = detect_anomalies(_bill("2026-07", 400), history)
+    assert [f.kind for f in flags] == ["consumption_spike"]
 
 
 def test_gas_spike_uses_hm3():
