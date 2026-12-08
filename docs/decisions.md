@@ -267,3 +267,16 @@ lifeline above 100) now stops the check with a plain message asking the user to 
 of an engine error such as "above the last slab". Only iesco_003 (Unprotected) and k-electric_001
 (Protected) print a status, so only their ground truth sets `consumer_status`; the extraction eval now
 scores it, which also checks that v2 returns null where the bill prints none.
+
+## 2026-12-09: Anomaly Agent v1 uses statistics only, with template explanations (SCRUM-37)
+`agents/anomaly.py` implements `detect_anomalies(current, history)` from the SCRUM-41 contract. Baseline: the
+median of up to the last 6 earlier bills of the same utility (at least 3 needed); the median ignores one odd
+month better than the mean. A spike is at least 1.5x the baseline and at least 50 units (electricity), 0.1 HM3
+(gas) or Rs 1,000 higher, so small bills do not trigger it. Amount uses payable-by-due-date minus arrears, and
+is flagged only when units did not also spike, so one cause is not reported twice. `estimated_reading` comes
+from `reading_type` (prompt v2, SCRUM-51). Explanations are fixed templates in code: no Gemini call, no invented
+numbers, no extra free-tier use; wording says "worth checking", never that the bill is wrong. Tested on the
+usage history printed on iesco_001 (no flag) and iesco_002 (323 units vs 172, flagged). Limits: summer use can
+trigger a real-but-expected spike (a same-month-last-year baseline needs 12 months of history); the live app
+only has history once SCRUM-42 stores it, until then only `estimated_reading` can fire. Rejected for v1: an
+LLM-written explanation (can come later as prompts/anomaly/v1.md).
