@@ -359,3 +359,32 @@ prefix, which would be wrong for these. Zero units stays valid (an empty house).
 value the engine's model refuses also becomes a `BillValueError`. The pipeline (SCRUM-41) will report the
 same message as a skipped grounding step. Not handled: absurdly large values (e.g. 10^12 units) still
 calculate; we have no official upper limit to check them against.
+
+## 2026-12-09: Bills are stored in SQLite and scoped to a browser session (SCRUM-42)
+The `/bills` endpoints kept all state in module-level dicts, so a restart wiped it and every browser saw
+every other's bills. SCRUM-42 moves that into SQLite (the models from SCRUM-33, now actually used) and
+ties each bill to a session: the frontend keeps a random UUID in `localStorage` and sends it as
+`X-Session-Id`; every `bill_id` lookup is filtered by that id, so a bill that is not in the caller's
+session is a 404, identical to a bad id — no session can read another's data (Brief §6.6, "a user must
+never see another session's bills"). There are no accounts or passwords; clearing `localStorage` starts a
+new, empty session. Two design choices: (1) a missing or malformed header is treated as an *empty* session,
+which matches nothing rather than a default bucket, so it can only ever yield an empty list, never leak.
+(2) The `Bill` model gained `session_id` and `created_at`, and `init_db()` now runs an idempotent
+`ALTER TABLE` for each — an existing `data/billwakeel.db` from before this sprint is upgraded in place,
+backfilling `session_id` with `""` (a reserved value the frontend never produces, so pre-session bills
+stay hidden from every user). Per Brief §11 the DB stores the generated on-disk file name, never the
+user's original upload name or image bytes. `GET /history` returns a `BillSummary` list (owner Baig) and
+`GET /history/{bill_id}` returns the saved extraction, findings and warnings so the History view shows a
+bill's last check; findings are saved only on a *successful* recalculation, so a half-failed save never
+records a partial result. `list_history(db, session_id, utility, exclude_bill_id)` is the CRUD the
+Anomaly Agent (SCRUM-37) and pipeline (SCRUM-41) consume. Rejected: per-bill server-generated tokens and
+a `findings` snapshot table — a plain `save_findings` replace is enough for one user's bills.
+
+## 2026-12-09: Tests run against a per-test in-memory database, not the real file (SCRUM-42)
+With the API now reading and writing SQLite, an endpoint test could corrupt the developer's
+`data/billwakeel.db`. `tests/conftest.py` adds an autouse fixture that points the app's `get_db`
+dependency at a fresh in-memory SQLite (`StaticPool`, so one shared connection) and calls
+`init_db(bind=engine)`; `get_db` stays a generator so FastAPI overrides it cleanly. Every `Depends(get_db)`
+endpoint is thereby intercepted, and no API test touches the real database. The CRUD unit tests keep their
+own `create_engine`/`StaticPool` sessions as before. A `TestClient` that must exercise a 500 (the
+failed-save test) is built with `raise_server_exceptions=False`; the default client re-raises.
