@@ -43,6 +43,12 @@ class BillExtraction(BaseModel):
     total_payable_after_due_date: Optional[float] = None
     low_confidence_fields: list[str] = Field(default_factory=list)
     notes: Optional[str] = None
+    # Added for Sprint 3 (owner: Swati; filled by extraction prompt v2, SCRUM-51).
+    # None means the bill does not show it. Never guess.
+    consumer_status: Optional[Literal["lifeline", "protected", "unprotected"]] = None
+    # True when edges are cut off or a section is missing or unreadable.
+    document_incomplete: bool = False
+    reading_type: Optional[Literal["actual", "estimated"]] = None
 
 
 class ExtractionResult(BaseModel):
