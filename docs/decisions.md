@@ -323,3 +323,29 @@ Known issues, next sprint:
   feed the tariff check either, but they are shown to the user.
 - iesco_001: tariff_category read as "A1a(01)" without the dash (v1 does the same); the code normaliser
   accepts it.
+
+## 2026-12-09: Anomaly Agent v1 uses statistics only, with template explanations (SCRUM-37)
+`agents/anomaly.py` implements `detect_anomalies(current, history)` from the SCRUM-41 contract. Baseline: the
+median of up to the last 6 earlier bills of the same utility (at least 3 needed); the median ignores one odd
+month better than the mean. A spike is at least 1.5x the baseline and at least 50 units (electricity), 0.1 HM3
+(gas) or Rs 1,000 higher, so small bills do not trigger it. Amount uses payable-by-due-date minus arrears, and
+is flagged only when units did not also spike, so one cause is not reported twice. `estimated_reading` comes
+from `reading_type` (prompt v2, SCRUM-51). Explanations are fixed templates in code: no Gemini call, no invented
+numbers, no extra free-tier use; wording says "worth checking", never that the bill is wrong. Tested on the
+usage history printed on iesco_001 (no flag) and iesco_002 (323 units vs 172, flagged). Limits: summer use can
+trigger a real-but-expected spike (a same-month-last-year baseline needs 12 months of history); the live app
+only has history once SCRUM-42 stores it, until then only `estimated_reading` can fire. Rejected for v1: an
+LLM-written explanation (can come later as prompts/anomaly/v1.md).
+
+## 2026-12-09: Anomaly baseline checks last year's month and uses 12 months of history (SCRUM-37, review of PR #35)
+iesco_002 (July 2026, 323 units) was flagged against a Jan-Jun median of 172, but the same bill shows July
+2025 at 532: normal summer use. When the same month last year is in history, a spike (units or amount) must
+now also be at least 1.5x and 50 units (Rs 1,000) above that month, and the explanation names it. Only bills
+from the 12 months before the current one are used, so a bill from two years ago is neither baseline nor
+"last year". The amount-spike text no longer says usage did not rise when this month's units are unknown.
+Second review (PR #35): a same-month-last-year bill is used only when its units (or amount) are above 0;
+a zero month, such as the empty months in k-electric_001's history, says nothing about the season and is
+ignored, so the 6-month median decides alone. A billing month that is not YYYY-MM (the form accepts any
+text) is treated as missing: no history, no crash, but an estimated reading is still flagged; history bills
+with such a month are skipped. The amount text says usage did not rise as much only when units are known
+and did not spike against the median.
