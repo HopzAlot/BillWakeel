@@ -20,6 +20,7 @@ from config import settings
 from agents.extraction import extract_bill, ExtractionError, ExtractionResult
 from models.bill import BillExtraction, BillUploadResponse, ExtractionResponse
 from models.finding import FindingsResponse
+from services.bill_to_tariff import BillValueError
 from services.findings_service import compute_findings
 from services.gemini import GeminiError
 from services.tariff_engine import TariffEngineError
@@ -235,6 +236,12 @@ async def get_findings(bill_id: str):
 
     try:
         return compute_findings(bill_id, extraction)
+    except BillValueError as exc:
+        # A value the user can check and correct (E4): say only that.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        )
     except TariffEngineError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
