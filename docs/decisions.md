@@ -309,3 +309,17 @@ after-due total (the known v1 bug); both labels are now spelled out. (4) Black r
 incomplete bill. The eval now also scores `reading_type` and `document_incomplete` (k-electric_002 is the
 only incomplete sample; none marks its reading type), takes `--prompt` to run an older version on the same
 bills, names its results file by prompt version and writes UTF-8 (Windows wrote "—" as an invalid byte).
+Status rule tightened after this review: `consumer_status` is filled only when one of the words Lifeline,
+Protected, Unprotected, Un-Protected or Non-Protected is printed as the consumer's status. hazeco_002, which
+prints none, was read as "unprotected" before; the rerun gives consumer_status 11/11 and 152/165 overall
+(docs/eval/2026-12-09-extraction-electricity-v2.md).
+Known issues, next sprint:
+- k-electric_002: units_consumed is null although "16 units" is printed (the several-meter-rows rule
+  overreaches when a total is printed), billing_month is null, and the cropped header is not marked
+  document_incomplete. Low impact for now: the bill is rejected for its missing tariff code and load.
+- hazeco_004: sanctioned_load_kw went from 1.0 to null, probably because "load never MDI" is too strict.
+- hazeco_001: provider read as "HAZACO", and the payable totals were taken one column to the right
+  (by-due 2586 for 2485, after-due 2686 for 2586). The provider does not affect findings; the totals do not
+  feed the tariff check either, but they are shown to the user.
+- iesco_001: tariff_category read as "A1a(01)" without the dash (v1 does the same); the code normaliser
+  accepts it.
