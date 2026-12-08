@@ -159,3 +159,52 @@ def test_gas_spike_uses_hm3():
 ])
 def test_missing_fields_give_no_spike(current):
     assert detect_anomalies(current, IESCO_002_HISTORY) == []
+
+
+# --- Second review of PR #35 -------------------------------------------------
+
+SIX_MONTHS_OF_100 = _history(
+    m2026_01=100, m2026_02=100, m2026_03=100, m2026_04=100, m2026_05=100, m2026_06=100,
+)
+
+
+def test_zero_month_last_year_does_not_hide_a_real_spike():
+    # k-electric_001's history shows 0 units for most of early 2025.
+    history = SIX_MONTHS_OF_100 + _history(m2025_07=0)
+    flags = detect_anomalies(_bill("2026-07", 900), history)
+
+    assert [f.kind for f in flags] == ["consumption_spike"]
+    assert flags[0].baseline == 100
+    assert "2025-07" not in flags[0].explanation
+
+
+def test_zero_amount_last_year_does_not_hide_an_amount_spike():
+    history = [_bill(f"2026-0{m}", 150, payable=5000) for m in range(1, 7)]
+    history.append(_bill("2025-07", 0, payable=0))
+    flags = detect_anomalies(_bill("2026-07", 155, payable=11000), history)
+    assert [f.kind for f in flags] == ["amount_spike"]
+
+
+@pytest.mark.parametrize("month", ["Jul 2026", "2026-7", "2026-13", "07/2026", ""])
+def test_a_badly_typed_month_is_treated_as_missing_and_does_not_crash(month):
+    assert detect_anomalies(_bill(month, 900), SIX_MONTHS_OF_100) == []
+
+    flags = detect_anomalies(_bill(month, 900, reading_type="estimated"), SIX_MONTHS_OF_100)
+    assert [f.kind for f in flags] == ["estimated_reading"]
+
+
+def test_history_bills_with_a_badly_typed_month_are_skipped():
+    history = SIX_MONTHS_OF_100 + [_bill("July 2025", 5000)]
+    flags = detect_anomalies(_bill("2026-07", 400), history)
+    assert [f.kind for f in flags] == ["consumption_spike"]
+
+
+def test_amount_text_does_not_say_usage_held_steady_when_units_spiked():
+    # Units spike against the median (100 -> 320) but match last July (300), so no
+    # consumption flag; the amount still spikes, and the text must not claim usage held.
+    history = [_bill(f"2026-0{m}", 100, payable=5000) for m in range(1, 7)]
+    history.append(_bill("2025-07", 300, payable=0))
+    flags = detect_anomalies(_bill("2026-07", 320, payable=11000), history)
+
+    assert [f.kind for f in flags] == ["amount_spike"]
+    assert "usage" not in flags[0].explanation

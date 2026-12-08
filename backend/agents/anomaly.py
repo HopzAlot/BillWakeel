@@ -15,14 +15,21 @@ Three flags, matching `models.anomaly.AnomalyFlag`:
   already explains the higher bill, so the amount is not flagged twice.
 
 Only bills from the 12 months before this one are used. When the same month
-last year is among them, a spike must also be well above that month, so normal
-seasonal use (e.g. summer air conditioning) is not flagged.
+last year is among them and was above zero, a spike must also be well above
+that month, so normal seasonal use (e.g. summer air conditioning) is not
+flagged. A zero month (an empty house, a disconnected meter) says nothing about
+the season and is ignored.
+
+A billing month that is not ``YYYY-MM`` (the user can type anything in the
+form) is treated like a missing month: no history is used, but an estimated
+reading is still flagged.
 
 Flags are a prompt to check, never a claim that the bill is wrong.
 """
 
 from __future__ import annotations
 
+import re
 from statistics import median
 from typing import Optional
 
@@ -68,6 +75,13 @@ def detect_anomalies(
     return flags
 
 
+_MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _valid_month(month: Optional[str]) -> bool:
+    return month is not None and bool(_MONTH_RE.match(month))
+
+
 def _months_before(month: str, count: int) -> str:
     """"2026-07", 12 -> "2025-07"."""
     year, mon = int(month[:4]), int(month[5:7])
@@ -79,13 +93,13 @@ def _window(
     current: BillExtraction, history: list[BillExtraction]
 ) -> dict[str, BillExtraction]:
     """Bills of the same utility from the 12 months before ``current``, one per month."""
-    if current.billing_month is None:
+    if not _valid_month(current.billing_month):
         return {}
     oldest = _months_before(current.billing_month, HISTORY_WINDOW_MONTHS)
     by_month: dict[str, BillExtraction] = {}
     for bill in history:
         if (
-            bill.billing_month is not None
+            _valid_month(bill.billing_month)
             and oldest <= bill.billing_month < current.billing_month
             and bill.utility == current.utility
         ):
@@ -105,7 +119,7 @@ def _earlier_bills(
 def _same_month_last_year(
     current: BillExtraction, history: list[BillExtraction]
 ) -> Optional[BillExtraction]:
-    if current.billing_month is None:
+    if not _valid_month(current.billing_month):
         return None
     return _window(current, history).get(
         _months_before(current.billing_month, HISTORY_WINDOW_MONTHS)
@@ -144,7 +158,7 @@ def _consumption_spike(
 
     unit = "HM3" if current.utility == "gas" else "units"
     last_year_text = ""
-    if last_year is not None and last_year.units_consumed is not None:
+    if last_year is not None and (last_year.units_consumed or 0) > 0:
         if not _is_spike(observed, last_year.units_consumed, min_increase):
             return None  # in line with the same month last year: seasonal
         last_year_text = (
@@ -180,15 +194,16 @@ def _amount_spike(
         return None
 
     last_year_amount = _current_charges_pkr(last_year) if last_year is not None else None
-    if last_year_amount is not None and not _is_spike(
+    if last_year_amount is not None and last_year_amount > 0 and not _is_spike(
         observed, last_year_amount, MIN_AMOUNT_INCREASE_PKR
     ):
         return None  # in line with the same month last year: seasonal
 
-    # Only say usage did not rise as much when we know this month's units.
+    # Only say usage did not rise as much when we know this month's units and
+    # they did not spike against the median of recent bills.
     usage_text = (
         ", while your usage did not rise by as much"
-        if current.units_consumed is not None
+        if _units_known_and_not_spiking(current, past)
         else ""
     )
     return AnomalyFlag(
@@ -204,6 +219,16 @@ def _amount_spike(
             "charges were checked against the published tariff."
         ),
     )
+
+
+def _units_known_and_not_spiking(
+    current: BillExtraction, past: list[BillExtraction]
+) -> bool:
+    values = [b.units_consumed for b in past if b.units_consumed is not None]
+    if current.units_consumed is None or len(values) < MIN_HISTORY:
+        return False
+    min_increase = MIN_UNITS_INCREASE.get(current.utility, 0.0)
+    return not _is_spike(current.units_consumed, median(values), min_increase)
 
 
 def _estimated_reading_flag(current: BillExtraction) -> AnomalyFlag:
