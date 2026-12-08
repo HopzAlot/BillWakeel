@@ -57,6 +57,15 @@ _MONTHS_RE = re.compile(r"^Billing months:\s*(\d{4}-\d{2}) to (\d{4}-\d{2})\s*$"
 _SUPERSEDES_RE = re.compile(r"^Supersedes:\s*(.+)$", re.MULTILINE)
 
 
+def _repo_relative(path: Path, root: Path = PROJECT_ROOT) -> str:
+    """Repo-relative path with forward slashes on every OS.
+
+    ``str(path.relative_to(root))`` gives backslashes on Windows, so a chunk's
+    ``source_file`` would differ between teammates' machines.
+    """
+    return path.relative_to(root).as_posix()
+
+
 class TariffChunk(BaseModel):
     """One retrievable section of a tariff document."""
 
@@ -222,7 +231,7 @@ def chunk_document(
     """
     raw_text = path.read_text(encoding="utf-8")
     body = _strip_front_matter(raw_text)
-    source_file = str(path.relative_to(PROJECT_ROOT))
+    source_file = _repo_relative(path)
 
     sections: list[tuple[str, str, list[str]]] = []
     current: tuple[str, str, list[str]] | None = None
