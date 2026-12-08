@@ -43,7 +43,10 @@ def test_accepts_valid_file_types(name, content, content_type, temp_upload_dir):
     assert r.status_code == 201
     body = r.json()
     assert body["bill_id"]
-    assert body["filename"] == name
+    # The original upload name is never stored or echoed back (Brief §11);
+    # the response carries the generated on-disk file name instead.
+    assert body["filename"].startswith(body["bill_id"])
+    assert body["filename"] != name
     assert body["content_type"] == content_type
     assert body["size_bytes"] == len(content)
     # Saved under the generated id, never the user's filename
