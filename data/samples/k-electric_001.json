@@ -9,6 +9,7 @@
   "meter_reading_previous": 368,
   "meter_reading_current": 446,
   "units_consumed": 78,
+  "consumer_status": "protected",
   "charges": [
     {
       "name": "Variable Upto 100 Units (Protected)",

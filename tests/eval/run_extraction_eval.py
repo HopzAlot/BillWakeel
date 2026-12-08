@@ -60,6 +60,7 @@ FIELDS_CHECKED = [
     "units_consumed",  # tolerance
     "total_payable_by_due_date",  # tolerance
     "total_payable_after_due_date",  # tolerance
+    "consumer_status",  # SCRUM-51: must be null unless the bill prints it
 ]
 
 
