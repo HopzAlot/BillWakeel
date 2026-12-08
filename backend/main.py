@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.bills import router as bills_router
+from api.history import router as history_router
 from config import settings
 from db import init_db
 
@@ -28,6 +29,7 @@ app.add_middleware(
 )
 
 app.include_router(bills_router)
+app.include_router(history_router)
 
 
 @app.get("/health")
