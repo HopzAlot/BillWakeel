@@ -281,3 +281,45 @@ to E2 (SCRUM-44), which should compare the issue date with the tariff's notifica
 effective date. (2) K-Electric duty is 1.5% of energy + QTA + PHL surcharge (13.22); the engine uses energy
 only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from the
 app until E7 maps "A1-R".
+
+## 2026-12-07: Consumer status read from the bill, never inferred (SCRUM-51)
+Extraction prompt v2 fills `consumer_status` only when the bill prints it (Lifeline, Protected,
+Unprotected/Non-Protected), plus `reading_type` and `document_incomplete`. `build_calculation_input`
+passes the status to the engine, and `withhold_status_dependent_checks` now withholds nothing for A-1(a)
+when the status is known, so energy, fixed charge, GST, duty and QTA are all checked. When the bill does
+not print it, the 2026-11-25 behaviour stays: those charges are not checked and a warning says so.
+Rejected: working the status out from units or from which rate reproduces the energy charge, which
+reads the utility's own classification back and raised false findings before. v1 stays in the repo.
+Review follow-up (PR #31): v2 also forbids personal and account identifiers in every field, including
+`notes` (Sprint 3 brief section 11). A status that cannot apply at the bill's units (protected above 200,
+lifeline above 100) now stops the check with a plain message asking the user to check the status, instead
+of an engine error such as "above the last slab". Only iesco_003 (Unprotected) and k-electric_001
+(Protected) print a status, so only their ground truth sets `consumer_status`; the extraction eval now
+scores it, which also checks that v2 returns null where the bill prints none.
+
+## 2026-12-09: Extraction v2 tightened from its own eval (SCRUM-51, second review of PR #31)
+The first v2 eval (kept as docs/eval/2026-12-09-extraction-electricity-v2-before-review.md) showed v2
+guessing in four places, so v2 (not yet merged) was tightened rather than released as is:
+(1) k-electric_002's header is cropped, and v2 returned the MDI value 1 as the sanctioned load; the load now
+comes only from its own label and is null when that is not visible. (2) lesco_002 is net metering with four
+meter registers and no printed total; v2 returned the first register (1,329) as the bill's units. With several
+meter rows and no printed total, units and both readings are now null. (3) iesco_001's by-due total was read
+from the after-due line (7,935 for 7,626), and four bills took the later "After <date>" amount as the first
+after-due total (the known v1 bug); both labels are now spelled out. (4) Black redaction boxes are not an
+incomplete bill. The eval now also scores `reading_type` and `document_incomplete` (k-electric_002 is the
+only incomplete sample; none marks its reading type), takes `--prompt` to run an older version on the same
+bills, names its results file by prompt version and writes UTF-8 (Windows wrote "—" as an invalid byte).
+Status rule tightened after this review: `consumer_status` is filled only when one of the words Lifeline,
+Protected, Unprotected, Un-Protected or Non-Protected is printed as the consumer's status. hazeco_002, which
+prints none, was read as "unprotected" before; the rerun gives consumer_status 11/11 and 152/165 overall
+(docs/eval/2026-12-09-extraction-electricity-v2.md).
+Known issues, next sprint:
+- k-electric_002: units_consumed is null although "16 units" is printed (the several-meter-rows rule
+  overreaches when a total is printed), billing_month is null, and the cropped header is not marked
+  document_incomplete. Low impact for now: the bill is rejected for its missing tariff code and load.
+- hazeco_004: sanctioned_load_kw went from 1.0 to null, probably because "load never MDI" is too strict.
+- hazeco_001: provider read as "HAZACO", and the payable totals were taken one column to the right
+  (by-due 2586 for 2485, after-due 2686 for 2586). The provider does not affect findings; the totals do not
+  feed the tariff check either, but they are shown to the user.
+- iesco_001: tariff_category read as "A1a(01)" without the dash (v1 does the same); the code normaliser
+  accepts it.

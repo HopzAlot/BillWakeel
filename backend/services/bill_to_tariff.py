@@ -23,11 +23,18 @@ from services.tariff_engine import TariffEngineError
 # through unchanged.
 _CODE_RE = re.compile(r"^([A-Za-z]+)-?(\d+)\(?([a-zA-Z]?)\)?")
 
-# Consumer status (lifeline/protected/unprotected) isn't in the extraction
-# schema yet (SCRUM-51), and only A-1(a) splits its rates by it. Until it is,
-# nothing that depends on it is checked: guessing it raised false findings.
+# Consumer status (lifeline/protected/unprotected): only A-1(a) splits its
+# rates by it. Extraction prompt v2 (SCRUM-51) reads it when the bill prints
+# it. When the bill does not, nothing that depends on it is checked: guessing
+# it raised false findings.
 _STATUS_SPLIT_CODE = "A-1(a)"
 _PROTECTED_MAX_UNITS = 200
+_LIFELINE_MAX_UNITS = 100
+
+# A status that cannot apply at this month's units is almost always a misread
+# (or a wrong correction in the form). Ask the user to check it rather than
+# fail later with an engine error such as "above the last slab".
+_STATUS_UNIT_LIMITS = {"lifeline": _LIFELINE_MAX_UNITS, "protected": _PROTECTED_MAX_UNITS}
 
 
 # Bills print the company's full name, often with "Ltd" or the short code
@@ -74,12 +81,15 @@ def build_calculation_input(
     if extraction.sanctioned_load_kw is None:
         raise TariffEngineError("bill has no sanctioned_load_kw; cannot recalculate")
 
+    check_status_fits_units(extraction.consumer_status, extraction.units_consumed)
+
     warnings: list[str] = []
     calc_input = TariffCalculationInput(
         disco=disco,
         tariff_code=tariff_code,
         monthly_units=extraction.units_consumed,
         sanctioned_load_kw=extraction.sanctioned_load_kw,
+        consumer_status=extraction.consumer_status,
         billing_month=extraction.billing_month,
         billed_surcharges_pkr=sum(
             charge.amount_pkr for charge in extraction.charges if is_surcharge(charge.name)
@@ -93,6 +103,18 @@ def build_calculation_input(
     return calc_input, warnings
 
 
+def check_status_fits_units(consumer_status: str | None, units: float) -> None:
+    """Raise a plain-language `TariffEngineError` when the consumer status
+    cannot apply at this many units (protected above 200, lifeline above 100)."""
+    limit = _STATUS_UNIT_LIMITS.get(consumer_status or "")
+    if limit is not None and units > limit:
+        raise TariffEngineError(
+            f"The bill was read as a {consumer_status} consumer, but {units:g} units is "
+            f"more than the {limit}-unit limit for {consumer_status} consumers. Please check "
+            "the consumer status printed on the bill, correct it if needed, and check again."
+        )
+
+
 def withhold_status_dependent_checks(
     calc_input: TariffCalculationInput,
 ) -> tuple[TariffCalculationInput, list[str], frozenset[str]]:
@@ -101,8 +123,13 @@ def withhold_status_dependent_checks(
     Returns (input, warnings, unverifiable), where `unverifiable` names the
     components that must not be flagged. A status is filled in only so a
     total can be calculated; it is not a claim about the consumer.
+
+    When extraction read the status off the bill (SCRUM-51), every charge
+    is checked against that status and nothing is withheld.
     """
     if calc_input.tariff_code != _STATUS_SPLIT_CODE:
+        return calc_input, [], frozenset()
+    if calc_input.consumer_status is not None:
         return calc_input, [], frozenset()
 
     units = calc_input.monthly_units

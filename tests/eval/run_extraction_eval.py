@@ -4,6 +4,7 @@ Run from the repo root:
     python tests/eval/run_extraction_eval.py                  # electricity only (default)
     python tests/eval/run_extraction_eval.py --utility gas    # SNGPL gas samples only
     python tests/eval/run_extraction_eval.py --utility all    # every sample
+    python tests/eval/run_extraction_eval.py --prompt v1      # an older prompt, to compare
 
 Calls extract_bill() on every sample of the chosen utility in data/samples/
 and compares the result against its ground-truth JSON.
@@ -25,7 +26,7 @@ from dotenv import load_dotenv
 
 load_dotenv(REPO_ROOT / ".env")
 
-from agents.extraction import ExtractionError, extract_bill  # noqa: E402
+from agents.extraction import PROMPT_VERSION, ExtractionError, extract_bill  # noqa: E402
 from services.gemini import GeminiError  # noqa: E402
 
 SAMPLES_DIR = REPO_ROOT / "data" / "samples"
@@ -60,6 +61,9 @@ FIELDS_CHECKED = [
     "units_consumed",  # tolerance
     "total_payable_by_due_date",  # tolerance
     "total_payable_after_due_date",  # tolerance
+    "consumer_status",  # SCRUM-51: must be null unless the bill prints it
+    "reading_type",  # SCRUM-51: must be null unless the bill marks the reading
+    "document_incomplete",  # SCRUM-51: missing in ground truth means false
 ]
 
 
@@ -79,6 +83,8 @@ def _provider_matches(actual, expected):
 
 
 def _field_matches(field, actual, expected, utility):
+    if field == "document_incomplete":
+        return bool(actual) == bool(expected)
     if field == "provider":
         return _provider_matches(actual, expected)
     if field == "sanctioned_load_kw":
@@ -122,7 +128,13 @@ def main():
         default="electricity",
         help="which samples to evaluate (default: electricity)",
     )
-    utility = parser.parse_args().utility
+    parser.add_argument(
+        "--prompt",
+        default=PROMPT_VERSION,
+        help=f"extraction prompt version to run (default: {PROMPT_VERSION})",
+    )
+    args = parser.parse_args()
+    utility, prompt = args.utility, args.prompt
 
     samples = _load_samples(utility)
     if not samples:
@@ -140,7 +152,7 @@ def main():
         print(f"[{name}] extracting...")
 
         try:
-            result = extract_bill(str(image_path), content_type)
+            result = extract_bill(str(image_path), content_type, prompt_version=prompt)
         except (ExtractionError, GeminiError) as e:
             print(f"[{name}] FAILED: {e}")
             per_sample_lines.append(f"- {name}: FAILED ({e})")
@@ -178,7 +190,7 @@ def main():
         field_lines.append(f"- {field}: {pct}")
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    results_path = RESULTS_DIR / f"{date.today().isoformat()}-extraction-{utility}.md"
+    results_path = RESULTS_DIR / f"{date.today().isoformat()}-extraction-{utility}-{prompt}.md"
     results_path.write_text(
         f"# Extraction eval — {date.today().isoformat()}\n\n"
         f"Prompt version: {prompt_version}\n"
@@ -186,7 +198,8 @@ def main():
         f"Scope: {utility} samples ({total} bills)\n\n"
         f"## Result\n\n{schema_valid}/{total} schema-valid\n\n"
         f"## Per-sample\n\n" + "\n".join(per_sample_lines) + "\n\n"
-        f"## Per-field accuracy\n\n" + "\n".join(field_lines) + "\n"
+        f"## Per-field accuracy\n\n" + "\n".join(field_lines) + "\n",
+        encoding="utf-8",
     )
     print(f"\nSaved results to {results_path.relative_to(REPO_ROOT)}")
 
