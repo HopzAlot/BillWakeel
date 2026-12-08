@@ -143,3 +143,44 @@ def test_findings_does_not_flag_status_dependent_charges_when_status_is_unknown(
     assert data["findings"] == []
     assert any("were not checked" in w for w in data["warnings"])
 
+
+
+# --- E4: values that cannot be recalculated give a clear 422, never a 500 ---
+
+@pytest.mark.parametrize("change, message", [
+    ({"units_consumed": -120}, "net metering"),
+    ({"sanctioned_load_kw": 0}, "must be above 0"),
+    ({"sanctioned_load_kw": -1.5}, "must be above 0"),
+])
+def test_unusable_values_give_a_plain_422(change, message):
+    bill_id = _upload_and_set_extraction({**_KE_A1A_BASE, **change})
+
+    response = client.get(f"/bills/{bill_id}/findings")
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert message in detail
+    assert not detail.startswith("Could not match")
+
+
+def test_zero_units_is_still_checked():
+    # An empty house can use 0 units; that is a valid bill, not an error.
+    bill_id = _upload_and_set_extraction({**_KE_A1A_BASE, "units_consumed": 0})
+
+    assert client.get(f"/bills/{bill_id}/findings").status_code == 200
+
+
+def test_any_other_value_the_engine_refuses_is_a_422_not_a_500(monkeypatch):
+    from models.tariff import TariffCalculationInput
+
+    def _refuse(*args, **kwargs):
+        TariffCalculationInput(disco="K-Electric", tariff_code="A-1(a)",
+                               monthly_units=-1, sanctioned_load_kw=1)
+
+    monkeypatch.setattr("services.bill_to_tariff._calculation_input", _refuse)
+    bill_id = _upload_and_set_extraction(_KE_A1A_BASE)
+
+    response = client.get(f"/bills/{bill_id}/findings")
+
+    assert response.status_code == 422
+    assert "monthly_units" in response.json()["detail"]

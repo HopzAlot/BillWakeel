@@ -349,3 +349,13 @@ ignored, so the 6-month median decides alone. A billing month that is not YYYY-M
 text) is treated as missing: no history, no crash, but an estimated reading is still flagged; history bills
 with such a month are skipped. The amount text says usage did not rise as much only when units are known
 and did not spike against the median.
+
+## 2026-12-09: Unusable bill values give a plain 422, never a server error (SCRUM-41, edge case E4)
+Negative units (net metering), and a sanctioned load of 0 or below, reached the engine's input model and
+crashed `GET /bills/{id}/findings` with a 500. `build_calculation_input` now checks them first and raises
+`BillValueError`, a `TariffEngineError` subclass, with a message that tells the user what to check;
+the endpoint returns that message alone as a 422, without the "Could not match this bill to a tariff"
+prefix, which would be wrong for these. Zero units stays valid (an empty house). As a safety net, any other
+value the engine's model refuses also becomes a `BillValueError`. The pipeline (SCRUM-41) will report the
+same message as a skipped grounding step. Not handled: absurdly large values (e.g. 10^12 units) still
+calculate; we have no official upper limit to check them against.
