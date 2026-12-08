@@ -16,7 +16,7 @@ from models.finding import FindingsResponse
 from services.bill_to_tariff import (
     build_calculation_input,
     normalize_disco,
-    normalize_tariff_code,
+    resolve_tariff_code,
     withhold_status_dependent_checks,
 )
 from services.tariff_engine import (
@@ -53,8 +53,9 @@ def compute_findings(bill_id: str, extraction: BillExtraction) -> FindingsRespon
     code/category, or a missing required field.
     """
     disco = normalize_disco(extraction.provider)
-    tariff_code = normalize_tariff_code(extraction.tariff_category)
+    tariff_code, code_warnings = resolve_tariff_code(extraction, disco)
     calc_input, pre_warnings = build_calculation_input(extraction, disco, tariff_code)
+    pre_warnings = code_warnings + pre_warnings
     schedules = load_all_tariff_schedules()
     calc_input, status_warnings, unverifiable = withhold_status_dependent_checks(calc_input)
     tariff = select_tariff(schedules, calc_input)

@@ -349,3 +349,15 @@ ignored, so the 6-month median decides alone. A billing month that is not YYYY-M
 text) is treated as missing: no history, no crash, but an estimated reading is still flagged; history bills
 with such a month are skipped. The amount text says usage did not rise as much only when units are known
 and did not spike against the median.
+
+## 2026-12-09: K-Electric code "A1-R" read as A-1(a) only under 5 kW (SCRUM-41, edge case E7)
+K-Electric prints its own code "A1-R" (sample k-electric_001), which normalised to "A-1" and found no tariff.
+No official document we hold or could find defines it: SRO 279, the NEPRA decision and K-Electric's saved
+tariff page do not contain it, and K-Electric's FAQ page names no code (a web search summary claiming it does
+was checked against the page and was wrong). Evidence is the bill itself: 2 kW, energy line "Variable Upto 100
+Units (Protected)" at Rs. 10.54, the A-1(a) protected rate. So `resolve_tariff_code` reads "A1-R" as A-1(a)
+only for K-Electric and a sanctioned load under 5 kW, the official A-1(a) range (A-1(b) starts at 5 kW), and
+always adds a warning saying so. At 5 kW or more, or with no load, it is refused with a plain reason.
+Consequence: k-electric_001 now reaches grounding and gets a false GST finding (161.03 billed, 232.87
+expected), because it was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set the fixed charge included in
+the GST base. That is E2 (SCRUM-44, issue date vs notification date). This branch's PR waits until E2 is in dev.
