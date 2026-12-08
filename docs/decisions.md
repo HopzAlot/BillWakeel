@@ -14,6 +14,9 @@ No public submission API exists, and a human should own a dispute. The user revi
 ## 2026-10-24: Pin Gemini model to gemini-3.5-flash-lite, not gemini-3.8-flash
 Free tier for gemini-3.8-flash is 5 RPM / 20 RPD (confirmed via AI Studio's rate-limit dashboard) — nearly unusable for eval runs across 10 sample bills plus team testing. gemini-3.5-flash-lite has 15 RPM / 500 RPD. Switched locally via .env; backend/config.py's hardcoded default and .env.example still need updating to make this the team-wide default.
 
+## 2026-11-14: Tariff corpus embeddings use a local model, not the Gemini embedding API
+Chunking and embedding the tariff documents (SCRUM-30) could mean many embedding calls, repeated often during development. Calling Gemini for this adds a third rate-limited dependency on top of extraction and grounding, after free-tier limits already caused real problems in Sprint 1. Using a local model (sentence-transformers) instead: free, offline, no rate limit. Gemini is still used for the Grounding Agent's actual reasoning and citation step, just not for embeddings.
+
 ## 2026-11-16: "Second bill layout" means SNGPL gas bills; extraction stays on prompt v1 (SCRUM-32)
 SCRUM-32 extends extraction to the SNGPL gas layout, using the 4 anonymised sngpl_* samples
 already in data/samples/. The eval gained a --utility option and a gas-only units tolerance of
@@ -22,6 +25,9 @@ Prompt v1 already reads every gas-specific field correctly (4/4 schema-valid, se
 docs/eval/2026-11-16-extraction-gas.md), so no v2 was written. Rejected: adding a new
 electricity DISCO layout (no samples yet), and a v2 prompt only to fix provider names
 (not a gas-layout problem and it would also change electricity results).
+
+## 2026-11-21: Findings UI built against the proposed Finding contract (SCRUM-34)
+FindingsView renders the Finding/FindingsResponse fields from brief section 8.4 unchanged (charge_name, billed/expected/difference, clause_id, clause_text, source_url, confidence). If Rehan changes a field name in backend/models/finding.py, only frontend/src/components/FindingsView.jsx and services/mockFindings.js need updating. VITE_MOCK_FINDINGS (populated|empty) lets the UI be demoed before /findings is live; it is unset by default so the real endpoint is used.
 
 ## 2026-11-22: Recalculation engine follows the extended tariff schema; provisional Rs. 1 tolerance (SCRUM-29)
 backend/services/tariff_engine.py recalculates a bill from a TariffSchedule and a
@@ -36,6 +42,260 @@ approximate total. A sanctioned load outside the tariff's range is returned as a
 error, because some load limits in the data still need checking. A recalculated total within
 Rs. 1 of the billed total counts as a match; provisional until real bills are checked. Rejected:
 Decimal arithmetic (rounding every line to paisa is enough at bill scale).
+
+## 2026-11-25: Grounding Agent matches at the charge-line level; Finding gets an `explanation` field (SCRUM-31)
+`ground_bill()` matches each printed charge line to the one engine-computed component it's about
+(energy, fixed charge, or a named tax/adjustment), by exact alias after normalizing punctuation —
+not fuzzy/substring matching, because "GST" and "GST on FPA" must never match the same component.
+A charge the engine doesn't model yet (FCA/FPA, FC/NJ surcharges — SCRUM-28's `adjustments` arrays
+had no entries at all as of 2026-11-25, see the next entry) is left unmatched and produces no
+finding, rather than guessing. The citation gate (drop a finding if the best retrieved chunk
+scores below 0.3 cosine similarity) runs before any Gemini call, in code, not as a prompt
+instruction.
+
+Deviation from the proposed Brief §8.4 `Finding` schema: added `explanation: str` (Gemini's
+non-accusatory phrasing) as its own field, separate from `clause_text` (the retrieved clause,
+verbatim, never edited by the LLM). The brief's step 2 requires Gemini to phrase each finding in
+non-accusatory wording, but the proposed schema had nowhere to put that sentence without
+overwriting the exact quoted source text SCRUM-33/34 need to display as the citation.
+
+Also: `BillExtraction` has no `consumer_status` field (lifeline/protected/unprotected), so
+`services/bill_to_tariff.py` defaults it to `"protected"` for A-1(a) bills only (the one tariff
+code the structured JSON splits by status) and surfaces the assumption as a warning. Flagged for a
+future extraction-prompt version, same as the known total_payable_after_due_date tier bug — not
+fixed here.
+
+## 2026-11-25: Add K-Electric's Quarterly Tariff Adjustment to the tariff JSON; FCA/FC/NJ still not modeled (SCRUM-31)
+Flagged during SCRUM-31 review: SCRUM-27/28's sources table said S02, S04, S05 and S07 were still
+"TO DOWNLOAD", but S02 and S03 had actually been downloaded during SCRUM-28 and never logged.
+Fixed by downloading the genuinely-missing ones (S04 IESCO rebasing, S05 LESCO rebasing, S07 the
+K-Electric/XWDISCO Q1 CY2026 quarterly adjustment SRO) and correcting `sources.md`/`sources.csv`.
+
+Of those, only S07 was usable as-is: it gives one clean, single number (Rs. -1.9857/kWh, valid
+June-August 2026 only, confirmed against the primary Gazette notification) that fits
+`TariffAdjustment`'s schema (a flat `rate_pkr_per_unit`). Added to every K-Electric tariff file
+except lifeline and prepaid ones (both explicitly excluded by the SRO's own text).
+
+Follow-up the same day: a flat rate with no effective window is actively dangerous once a
+schedule outlives one quarter — it would silently misapply June-August's QTA to a December bill.
+Rather than bury that caveat in the adjustment's name string, extended the schema properly:
+`TariffAdjustment` gained `effective_from_month`/`effective_to_month` ("YYYY-MM", inclusive,
+either end optional), and `TariffCalculationInput` gained `billing_month` (same format as
+`BillExtraction.billing_month`, threaded through by `services/bill_to_tariff.py`). `calculate_bill`
+now skips a time-bounded adjustment outside its window — or when `billing_month` isn't known at
+all — and records why in `BillCalculation.warnings`, rather than guessing. `grounding.py`'s
+component-matching resolves a tax/adjustment's own canonical key by keyword (e.g. anything
+containing "qta") rather than exact slug, so the match stays stable if the JSON's wording changes.
+
+Deliberately NOT added: FCA/FPA (the guide itself calls it "variable monthly," with no single
+rate — S02's 51-page decision has the formula, not a number for any specific month, and
+inventing one would break the "never invent a tariff rate" rule) and the FC/NJ surcharges
+(published as ranges, and FC is slab-dependent — `TariffAdjustment` only supports one flat rate).
+S04/S05 (IESCO/LESCO rebasing determinations) are about base tariff rates, not adjustments, and
+weren't used here — see the next entry for what they'd actually be for.
+
+## 2026-11-25: IESCO/LESCO bills resolve against the K-Electric-sourced schedule; no new JSON files needed (SCRUM-31)
+Checked whether IESCO/LESCO needed their own structured tariff files built from S04/S05 before
+either could be recalculated. They don't, for the national-uniform-schedule categories: Pakistan's
+electricity tariff is one federally-subsidized uniform schedule across all XWDISCOs and K-Electric
+(`data/tariffs/raw/*/tariff_extract_2026.md` are byte-identical in rates across all three DISCOs,
+differing only in front-matter and the applicability note), and every K-Electric tariff JSON
+already declares `"discos": ["K-Electric", "IESCO", "LESCO"]` (with the exact exclusions you'd
+expect: SCARP tariffs exclude K-Electric, Rawat Lab is IESCO-only). `select_tariff` already
+filters on a schedule's own `discos` list, not its folder.
+
+The actual bug was in `api/bills.py`'s `/findings` endpoint: it called `load_tariff_schedules` on
+`data/tariffs/structured/<disco>/`, scoped to one DISCO's own folder, so an IESCO or LESCO bill
+404'd even though a matching schedule already existed one folder over. Fixed by loading every
+schedule from every subfolder and letting `select_tariff` do the filtering it already does.
+Verified against a real anonymised IESCO sample bill, end to end through the actual endpoint.
+
+Still a real gap, unaffected by this fix: S04/S05 (IESCO/LESCO's own NEPRA rebasing
+determinations) would matter if either DISCO's actual rates ever diverge from the uniform
+schedule - at that point a DISCO-specific file would need to coexist with (and take precedence
+over) the shared one, which `select_tariff` doesn't yet have a rule for (today it would raise
+"ambiguous" on a tariff_code+status that matches two files, which is at least a safe failure, not
+a silent wrong answer). Nobody has transcribed S04/S05's annexures to check whether that's
+actually the case.
+
+Because this changes GST's basis (GST is 18% of energy + fixed + adjustments) for every
+non-lifeline, non-prepaid K-Electric category, `tests/unit/test_tariff_engine.py`'s two domestic
+bill tests (SCRUM-29, Swati's) needed their expected totals corrected too — the engine logic
+itself didn't change, only the data it now has to work with.
+
+## 2026-11-25: Consumer rates come from SRO 279's uniform schedule, not DISCO determinations (SCRUM-31)
+Checked the structured tariff rates against the primary source (SRO 279(I)/2026: Annex-A-1 for
+XWDISCOs, Annex-C for K-Electric) instead of only the secondary guide. The government-applicable
+variable rates in Annex-A-1 match the K-Electric schedule in Annex-C, so IESCO, LESCO and K-Electric
+sharing one set of files is confirmed. The per-DISCO determinations (S04 IESCO, S05 LESCO) and the
+DISCO annexes set NEPRA-determined tariffs, which differ from what consumers are billed. This
+supersedes the "still a real gap" note in the IESCO/LESCO entry above: S04/S05 should not be
+transcribed into consumer tariff files. Fixed from the same check: A-1(c) prepaid residential
+42.13 -> 42.12, prepaid bulk 35.72 -> 44.87 (it held the industrial rate), and the missing minimum
+monthly charges for A-1 lifeline (Rs. 75) and D-1(a) SCARP (Rs. 2000). Limits: the lifeline value
+is the single-phase one (three-phase is Rs. 150, which the schema cannot express); the Rs. 2000
+agricultural minimum is not applied to D tariffs that carry a per-kW fixed charge, because the
+engine only tops up when there is no fixed charge. Still open: K-Electric Rawat Lab file says
+33.75, which does not match the scanned schedule (appears to be 42.25, not yet confirmed by a
+person); no file exists for prepaid agricultural/SCARP supply; Annex-C also prints non-TOU B-3 (27.00) and
+B-4 (26.43) rows for K-Electric that Annex-A-1 does not and our files do not carry.
+
+## 2026-11-25: Quarterly adjustments cover Dec 2025 to Nov 2026; agricultural minimum is a floor (SCRUM-31)
+The tariff files held only the June-August 2026 adjustment, so bills from other months were
+recalculated without one. Added SRO 2408 (+0.3298, Dec 2025-Feb 2026), SRO 459 (+0.3504, Mar-May)
+and SRO 1501(I) (+0.5194, Sep-Nov); each notification extends to K-Electric. The KE page's
+"SRO 150" is SRO 1501(I), so base rates are unchanged. Windows are matched on `billing_month`;
+a late-issued bill may legitimately carry an adjustment a month later, which the engine does not
+model, and SROs 459/953/1501 also exclude incremental-consumption units, which bills do not
+identify to us. Nothing is recorded after November 2026. Added `minimum_charge_includes_fixed`
+so the Rs. 2,000 agricultural minimum applies as a floor on energy plus fixed charges: this is our
+reading of "minimum monthly charges ... even if no energy is consumed", chosen because the
+schedule's A-1 note excludes fixed-charge consumers and the D note does not. This supersedes the
+engine limit in the SRO 279 entry above. Tariff `source` fields now point at SRO 279. Not added:
+K-Electric non-TOU B-3/B-4 rows (same codes as the TOU files, so lookup would become ambiguous).
+
+
+## 2026-11-25: Official SRO rows replace out-of-date guide rows in the retrieval index (SCRUM-31)
+The clause text quoted in findings came from copies of the team guide, which disagrees with the
+notified schedule for B-5, D-2(b), E-1(i), E-1(ii), E-2, G, H and Rawat Lab and knows only the
+June-August adjustment, so a finding could quote a clause contradicting its own expected amount.
+`data/tariffs/raw/_official/sro_rows_2026.md` now holds those rows; each `Supersedes:` label drops
+the matching guide row at index time, and the guide extracts stay verbatim. Rejected: editing the
+extracts (they are documented as unchanged copies) and boosting official scores (the wrong row
+would still be retrievable). `retrieve` takes `billing_month` so only that quarter's adjustment can
+be cited, and findings link the clause's own SRO. Also fixed: similarity ranking alone often cited a
+neighbouring tariff's row (e.g. C-2(a) for an A-1(a) energy charge), because the rows read alike.
+Citations are now pinned in code: energy and fixed charges to this tariff's row printing the rate
+used, GST, Electricity Duty and QTA to their own line. An exact match replaces the 0.3 similarity
+bar, since correct lifeline rows score about 0.26. Electricity Duty findings are dropped for
+categories not at 1.5%, as no clause we hold states 1% or 2%. Clauses still taken from the guide
+have no URL of
+their own and fall back to the tariff file's SRO 279 link, which does not cover GST or Electricity
+Duty.
+
+## 2026-11-25: Tax clauses must carry their own official source (SCRUM-31)
+Follows the entry above and closes its two limits. GST is now cited from SRO 179(I)/2023 (17% to
+18%), and K-Electric's Electricity Duty from its tariff page, which states all five category rates,
+so commercial and agricultural findings are kept again. A tax or adjustment clause with no source
+of its own is dropped rather than shown with the SRO 279 link, which does not contain it. Cost:
+IESCO and LESCO Electricity Duty findings are now dropped, since we hold no official source for
+their duty. The GST row states the standard rate only, not exemptions.
+
+## 2026-11-25: Prepaid agricultural tariff added at 33.15; IESCO/LESCO Electricity Duty left uncited (SCRUM-31)
+The SRO 279 scan could be read as 33.15 or 33.18, so the rate was taken from IESCO's own tariff
+guide (headed SRO 279), which prints 33.15 as text and agrees with the other rows checked. For
+IESCO and LESCO Electricity Duty no official document could be opened: punjablaws.gov.pk pages
+returned 404. Search-result excerpts of the Punjab Finance Act 1964 give 1.5% domestic and
+commercial, 1.0% industrial and agricultural, which, if current, means the shared files' 2%
+commercial and 1.5% industrial (K-Electric's rates) are wrong for IESCO and LESCO. Not changed:
+excerpts are not a source, and the files cannot yet hold per-DISCO taxes.
+
+## 2026-11-25: Electricity Duty differs by province; IESCO and LESCO use the Punjab rates (SCRUM-31)
+Supersedes the "left uncited" part of the previous entry. The Punjab Gazette copy of the Finance
+Act 2007 gives domestic and commercial 1.5%, industrial undertakings and agricultural tube wells
+1%. The shared tariff files applied K-Electric's 2% commercial and 1.5% industrial to IESCO and
+LESCO, overstating the expected duty. `TariffTax` gained an optional `discos` list, and the A-2 and
+B files now carry one duty line per province; both Punjab DISCOs cite the Act. Rejected: separate
+tariff files per DISCO, which would duplicate every rate. Limits: IESCO also serves Islamabad,
+which the Punjab Act does not itself cover and we have not checked; the C (single-point) files keep
+2% for all, since the schedule has no such category, so IESCO/LESCO duty findings there are
+dropped; only Finance Acts were searched, not other government notifications.
+
+## 2026-11-25: Consumer status, GST base and Punjab duty base corrected against real bills (SCRUM-31)
+Both anonymised IESCO bills produced false findings or failed. (1) Status was guessed "protected".
+It is now unprotected above 200 units, otherwise taken from whichever rate reproduces the printed
+energy charge; failing that, dependent charges are not checked. This reads the utility's
+classification and cannot verify it (SCRUM-51 still needed). `FindingsResponse` gained `warnings`.
+(2) GST is charged on the whole supply including surcharges and Electricity Duty. We hold no
+official surcharge rates, so the printed amounts are used and flagged as unchecked; rejected:
+hard-coding Rs 3.23/kWh from two bills and news reports. (3) IESCO and LESCO duty is charged on
+energy plus the quarterly adjustment. Evidence for (2) and (3) is two bills from one DISCO, matching
+to within a rupee. K-Electric's duty base is unchanged for want of a K-Electric bill. The earlier
+seeded eval missed all of this because its "clean" amounts came from the engine.
+
+## 2026-11-25: Tax bases also match a HAZECO bill; full company names accepted (SCRUM-31)
+Adds evidence to the entry above: sample hazeco_001 (A-1a protected, 145 units) prints energy 1639,
+fixed 600, FC surcharge 62, QTA -288, duty 20, GST 366. Duty is 1.5% of energy plus QTA, and GST is
+18% of energy, fixed, surcharge, QTA and duty. Its surcharge is about Rs 0.43/kWh, unlike the 3.23
+on the unprotected IESCO bills, which confirms surcharge rates depend on the consumer. Separately,
+`normalize_disco` only accepted short codes, while the Extraction Agent returns full names, so a
+real uploaded IESCO bill would have been rejected; it now matches both.
+
+## 2026-11-25: Household status inference and extraction prompt v2 reverted until their sprint (SCRUM-31)
+Supersedes point (1) of the "Consumer status, GST base..." entry. Working out lifeline, protected or
+unprotected from one bill belongs to SCRUM-51, so it was removed. We did not go back to guessing
+"protected", which raised false findings: for A-1(a), energy, fixed charge, GST and duty (and QTA at
+100 units or less) are now not checked, with a warning. Cost: household bills get little checking
+until SCRUM-51. Extraction prompt v2 was also reverted (it was never pushed); v1 stays, with its
+known late-payment total bug, for the sprint it was deferred to.
+
+## 2026-11-26: Findings UI follows the live /findings contract, including warnings and explanation (SCRUM-34)
+Supersedes the 2026-11-21 entry "Findings UI built against the proposed Finding contract (SCRUM-34)", which said the
+contract was used unchanged and that /findings was not live. GET /bills/{bill_id}/findings is now in dev, and SCRUM-31
+added two fields to backend/models/finding.py: Finding.explanation and FindingsResponse.warnings. FindingsView now shows
+every warning as received under "Not checked or assumed", whether or not there are findings. When warnings exist, an
+empty result reads "No discrepancies in the charges we could check", and recalculated_total_pkr is labelled as an
+estimate based on those assumptions, not a check of the bill total, because the old wording suggested the whole bill
+had been checked (data/samples/iesco_001 returns no findings, two warnings and a recalculated total of 3644.35 against
+a billed Rs 7,626). Findings are cleared when the user edits the extraction, so they never sit beside changed values.
+VITE_MOCK_FINDINGS now turns mocking on only for "populated" or "empty", and the screen shows a "Demo data" label.
+Rejected: hiding the recalculated total (kept, with a label), and changing the backend or the API contract.
+
+## 2026-12-06: Sprint 3 shared contracts added in one PR (SCRUM-41)
+New files `models/anomaly.py` (AnomalyFlag, owner Swati), `models/letter.py` (Tone, LetterRequest,
+LetterResponse, Rehan), `models/routing.py` (ComplaintDestination, Baig) and `models/pipeline.py`
+(PipelineStep, PipelineResponse, Rehan), exactly as in section 6 of the Sprint 3 briefs. `BillExtraction`
+gained `consumer_status`, `document_incomplete` and `reading_type`; all default to "not shown" (None, False,
+None), so stored and sample data still load. Nothing fills them yet: extraction prompt v2 (SCRUM-51) does.
+The recalculate-and-ground logic moved from `get_findings` into `services/findings_service.py`
+(`compute_findings`) so the endpoint and the pipeline share it; behaviour unchanged (201 tests passed before
+and after). It raises `TariffEngineError`, which the endpoint turns into 422 and the pipeline will turn into a
+skipped step. Not included: `detect_anomalies` (Swati), `verify_findings` (Ayesha), CRUD `list_history` (Baig).
+Open: the owners have not yet confirmed field names; changing one now needs the owner and the group.
+
+## 2026-12-08: Split charge lines compared once; unchecked lines named (SCRUM-41, edge case E3)
+A bill can print one component on several lines (k-electric_002 prints "Uniform Quarterly Adjustment"
+twice; time-of-use bills split energy into peak and off-peak). `ground_bill` compared each line with the
+whole expected amount, so a correctly billed component gave false findings. Lines are now grouped by
+component and their sum is compared once. One finding covers the group: its `charge_name` joins the printed
+names with " + " (e.g. "Qtr tariff adjustment + Qtr tariff adjustment") and `billed_amount_pkr` is the sum.
+No field or type changed, but the frontend (SCRUM-34/42) and the guardrails' duplicate check (SCRUM-44)
+should expect joined names. Two silent cases now add a warning: lines that match no component the app
+calculates (fuel adjustment, surcharges, summary-only lines such as "Total Electricity Charges"), so a
+summary-only bill like iesco_003 no longer looks clean; and a difference that cannot be tied to a published
+clause, which is still not shown as a finding. Known gap: if extraction reads one line twice, the copies are
+added together. K-Electric line names (E8) are not recognised yet, so no real bill exercises E3 so far.
+
+## 2026-12-08: K-Electric charge names recognised (SCRUM-41, edge case E8)
+K-Electric prints "Sales Tax u/s 3(1)" (GST; section 3(1) of the Sales Tax Act 1990 is the standard rate),
+"Uniform Quarterly Adjustment" (QTA), "Variable Peak"/"Variable Off Peak", and its energy line with the slab
+in the name, e.g. "Variable Upto 100 Units (Protected)". None was recognised, so those lines were silently not
+checked. They now map by exact wording, plus one narrow pattern for the slab-named energy line that refuses any
+name mentioning a tax, duty, surcharge or adjustment. `charge_component_key` in `services/charge_names.py` is
+now the one place that decides this. Evidence, sample k-electric_001 (read as A-1(a) protected): energy 822.12
+and QTA 25.72 match the engine exactly. Found on the same bill, not fixed here:
+(1) It was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set a Rs. 200/kW fixed charge for protected
+households; the bill prints no fixed charge and says the rebasing will be adjusted later, so its GST (161.03,
+18% of energy + QTA + PHL surcharge + duty) would get a false finding. Recorded as a strict xfail; it belongs
+to E2 (SCRUM-44), which should compare the issue date with the tariff's notification date, not only its
+effective date. (2) K-Electric duty is 1.5% of energy + QTA + PHL surcharge (13.22); the engine uses energy
+only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from the
+app until E7 maps "A1-R".
+
+## 2026-12-07: Consumer status read from the bill, never inferred (SCRUM-51)
+Extraction prompt v2 fills `consumer_status` only when the bill prints it (Lifeline, Protected,
+Unprotected/Non-Protected), plus `reading_type` and `document_incomplete`. `build_calculation_input`
+passes the status to the engine, and `withhold_status_dependent_checks` now withholds nothing for A-1(a)
+when the status is known, so energy, fixed charge, GST, duty and QTA are all checked. When the bill does
+not print it, the 2026-11-25 behaviour stays: those charges are not checked and a warning says so.
+Rejected: working the status out from units or from which rate reproduces the energy charge, which
+reads the utility's own classification back and raised false findings before. v1 stays in the repo.
+Review follow-up (PR #31): v2 also forbids personal and account identifiers in every field, including
+`notes` (Sprint 3 brief section 11). A status that cannot apply at the bill's units (protected above 200,
+lifeline above 100) now stops the check with a plain message asking the user to check the status, instead
+of an engine error such as "above the last slab". Only iesco_003 (Unprotected) and k-electric_001
+(Protected) print a status, so only their ground truth sets `consumer_status`; the extraction eval now
+scores it, which also checks that v2 returns null where the bill prints none.
 
 ## 2026-12-09: Extraction v2 tightened from its own eval (SCRUM-51, second review of PR #31)
 The first v2 eval (kept as docs/eval/2026-12-09-extraction-electricity-v2-before-review.md) showed v2
