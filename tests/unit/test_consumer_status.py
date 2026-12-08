@@ -137,3 +137,53 @@ def test_sample_ground_truth_holds_no_personal_identifiers(path):
     text = json.dumps({k: v for k, v in data.items() if k in ("notes", "charges", "provider")})
     for pattern in _PERSONAL_DATA:
         assert not pattern.search(text), f"{path.name} looks like it holds personal data: {pattern.pattern}"
+
+
+# --- Second review of PR #31 -------------------------------------------------
+
+import importlib.util
+
+_EVAL_PATH = Path(__file__).resolve().parents[1] / "eval" / "run_extraction_eval.py"
+
+
+def _eval_module():
+    spec = importlib.util.spec_from_file_location("run_extraction_eval", _EVAL_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_prompt_v2_has_the_follow_up_rules():
+    prompt = extraction_agent._load_prompt()
+    assert "Never use MDI" in prompt                      # k-electric_002 sanctioned load
+    assert "Several meters" in prompt and "Never use the first row" in prompt  # lesco_002
+    assert '"Till <date>"' in prompt                       # after-due tier
+    assert "Payable within due date" in prompt             # iesco_001 by-due total
+    assert "redaction" in prompt                           # black boxes are not "incomplete"
+
+
+def test_older_prompt_can_still_be_loaded_for_the_eval():
+    assert extraction_agent._load_prompt("v1").startswith("# Extraction prompt v1")
+    assert extraction_agent._load_prompt("v2").startswith("# Extraction prompt v2")
+
+
+ELECTRICITY = sorted(
+    p for p in SAMPLES.glob("*.json") if json.loads(p.read_text())["utility"] == "electricity"
+)
+
+
+@pytest.mark.parametrize("path", ELECTRICITY, ids=lambda p: p.stem)
+def test_electricity_ground_truth_records_the_new_fields(path):
+    data = json.loads(path.read_text())
+    for field in ("consumer_status", "reading_type", "document_incomplete"):
+        assert field in data
+    assert data["document_incomplete"] is (path.stem == "k-electric_002")  # header cropped
+    assert data["reading_type"] is None  # no sample marks its reading actual or estimated
+
+
+def test_eval_scores_the_new_fields_and_treats_missing_incomplete_as_false():
+    module = _eval_module()
+    for field in ("consumer_status", "reading_type", "document_incomplete"):
+        assert field in module.FIELDS_CHECKED
+    assert module._field_matches("document_incomplete", False, None, "gas")
+    assert not module._field_matches("document_incomplete", False, True, "electricity")

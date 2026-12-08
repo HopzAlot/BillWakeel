@@ -1,6 +1,6 @@
-# Extraction eval — 2026-12-09
+# Extraction eval â€” 2026-12-09
 
-Prompt version: v2
+Prompt version: v2 (before the second review of PR #31; superseded)
 Model: gemini-3.5-flash-lite
 Scope: electricity samples (11 bills)
 

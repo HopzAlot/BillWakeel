@@ -26,11 +26,14 @@ class ExtractionError(Exception):
     a valid ``BillExtraction``. Callers map this to HTTP 422."""
 
 
-def _load_prompt() -> str:
-    return _PROMPT_PATH.read_text()
+def _load_prompt(prompt_version: str = PROMPT_VERSION) -> str:
+    path = _REPO_ROOT / "prompts" / "extraction" / f"{prompt_version}.md"
+    return path.read_text(encoding="utf-8")
 
 
-def extract_bill(file_path: str, content_type: str) -> ExtractionResult:
+def extract_bill(
+    file_path: str, content_type: str, prompt_version: str = PROMPT_VERSION
+) -> ExtractionResult:
     """Extract structured bill data from an uploaded file.
 
     Parameters
@@ -39,6 +42,9 @@ def extract_bill(file_path: str, content_type: str) -> ExtractionResult:
         Absolute path to the saved upload (jpg, png, or pdf).
     content_type:
         MIME type of the uploaded file.
+    prompt_version:
+        Which ``prompts/extraction/<version>.md`` to use. The app always uses
+        the current ``PROMPT_VERSION``; the eval passes an older one to compare.
 
     Returns
     -------
@@ -58,7 +64,7 @@ def extract_bill(file_path: str, content_type: str) -> ExtractionResult:
     message = {
         "role": "user",
         "content": [
-            {"type": "text", "text": _load_prompt()},
+            {"type": "text", "text": _load_prompt(prompt_version)},
             {"type": "media", "data": encoded, "mime_type": content_type},
         ],
     }
@@ -80,7 +86,7 @@ def extract_bill(file_path: str, content_type: str) -> ExtractionResult:
 
         return ExtractionResult(
             extraction=extraction,
-            prompt_version=PROMPT_VERSION,
+            prompt_version=prompt_version,
             model=settings.gemini_model,
         )
 

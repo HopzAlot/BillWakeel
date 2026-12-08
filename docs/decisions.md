@@ -253,6 +253,35 @@ and after). It raises `TariffEngineError`, which the endpoint turns into 422 and
 skipped step. Not included: `detect_anomalies` (Swati), `verify_findings` (Ayesha), CRUD `list_history` (Baig).
 Open: the owners have not yet confirmed field names; changing one now needs the owner and the group.
 
+## 2026-12-08: Split charge lines compared once; unchecked lines named (SCRUM-41, edge case E3)
+A bill can print one component on several lines (k-electric_002 prints "Uniform Quarterly Adjustment"
+twice; time-of-use bills split energy into peak and off-peak). `ground_bill` compared each line with the
+whole expected amount, so a correctly billed component gave false findings. Lines are now grouped by
+component and their sum is compared once. One finding covers the group: its `charge_name` joins the printed
+names with " + " (e.g. "Qtr tariff adjustment + Qtr tariff adjustment") and `billed_amount_pkr` is the sum.
+No field or type changed, but the frontend (SCRUM-34/42) and the guardrails' duplicate check (SCRUM-44)
+should expect joined names. Two silent cases now add a warning: lines that match no component the app
+calculates (fuel adjustment, surcharges, summary-only lines such as "Total Electricity Charges"), so a
+summary-only bill like iesco_003 no longer looks clean; and a difference that cannot be tied to a published
+clause, which is still not shown as a finding. Known gap: if extraction reads one line twice, the copies are
+added together. K-Electric line names (E8) are not recognised yet, so no real bill exercises E3 so far.
+
+## 2026-12-08: K-Electric charge names recognised (SCRUM-41, edge case E8)
+K-Electric prints "Sales Tax u/s 3(1)" (GST; section 3(1) of the Sales Tax Act 1990 is the standard rate),
+"Uniform Quarterly Adjustment" (QTA), "Variable Peak"/"Variable Off Peak", and its energy line with the slab
+in the name, e.g. "Variable Upto 100 Units (Protected)". None was recognised, so those lines were silently not
+checked. They now map by exact wording, plus one narrow pattern for the slab-named energy line that refuses any
+name mentioning a tax, duty, surcharge or adjustment. `charge_component_key` in `services/charge_names.py` is
+now the one place that decides this. Evidence, sample k-electric_001 (read as A-1(a) protected): energy 822.12
+and QTA 25.72 match the engine exactly. Found on the same bill, not fixed here:
+(1) It was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set a Rs. 200/kW fixed charge for protected
+households; the bill prints no fixed charge and says the rebasing will be adjusted later, so its GST (161.03,
+18% of energy + QTA + PHL surcharge + duty) would get a false finding. Recorded as a strict xfail; it belongs
+to E2 (SCRUM-44), which should compare the issue date with the tariff's notification date, not only its
+effective date. (2) K-Electric duty is 1.5% of energy + QTA + PHL surcharge (13.22); the engine uses energy
+only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from the
+app until E7 maps "A1-R".
+
 ## 2026-12-07: Consumer status read from the bill, never inferred (SCRUM-51)
 Extraction prompt v2 fills `consumer_status` only when the bill prints it (Lifeline, Protected,
 Unprotected/Non-Protected), plus `reading_type` and `document_incomplete`. `build_calculation_input`
@@ -267,6 +296,33 @@ lifeline above 100) now stops the check with a plain message asking the user to 
 of an engine error such as "above the last slab". Only iesco_003 (Unprotected) and k-electric_001
 (Protected) print a status, so only their ground truth sets `consumer_status`; the extraction eval now
 scores it, which also checks that v2 returns null where the bill prints none.
+
+## 2026-12-09: Extraction v2 tightened from its own eval (SCRUM-51, second review of PR #31)
+The first v2 eval (kept as docs/eval/2026-12-09-extraction-electricity-v2-before-review.md) showed v2
+guessing in four places, so v2 (not yet merged) was tightened rather than released as is:
+(1) k-electric_002's header is cropped, and v2 returned the MDI value 1 as the sanctioned load; the load now
+comes only from its own label and is null when that is not visible. (2) lesco_002 is net metering with four
+meter registers and no printed total; v2 returned the first register (1,329) as the bill's units. With several
+meter rows and no printed total, units and both readings are now null. (3) iesco_001's by-due total was read
+from the after-due line (7,935 for 7,626), and four bills took the later "After <date>" amount as the first
+after-due total (the known v1 bug); both labels are now spelled out. (4) Black redaction boxes are not an
+incomplete bill. The eval now also scores `reading_type` and `document_incomplete` (k-electric_002 is the
+only incomplete sample; none marks its reading type), takes `--prompt` to run an older version on the same
+bills, names its results file by prompt version and writes UTF-8 (Windows wrote "—" as an invalid byte).
+Status rule tightened after this review: `consumer_status` is filled only when one of the words Lifeline,
+Protected, Unprotected, Un-Protected or Non-Protected is printed as the consumer's status. hazeco_002, which
+prints none, was read as "unprotected" before; the rerun gives consumer_status 11/11 and 152/165 overall
+(docs/eval/2026-12-09-extraction-electricity-v2.md).
+Known issues, next sprint:
+- k-electric_002: units_consumed is null although "16 units" is printed (the several-meter-rows rule
+  overreaches when a total is printed), billing_month is null, and the cropped header is not marked
+  document_incomplete. Low impact for now: the bill is rejected for its missing tariff code and load.
+- hazeco_004: sanctioned_load_kw went from 1.0 to null, probably because "load never MDI" is too strict.
+- hazeco_001: provider read as "HAZACO", and the payable totals were taken one column to the right
+  (by-due 2586 for 2485, after-due 2686 for 2586). The provider does not affect findings; the totals do not
+  feed the tariff check either, but they are shown to the user.
+- iesco_001: tariff_category read as "A1a(01)" without the dash (v1 does the same); the code normaliser
+  accepts it.
 
 ## 2026-12-09: Anomaly Agent v1 uses statistics only, with template explanations (SCRUM-37)
 `agents/anomaly.py` implements `detect_anomalies(current, history)` from the SCRUM-41 contract. Baseline: the
