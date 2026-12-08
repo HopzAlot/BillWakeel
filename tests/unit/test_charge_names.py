@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from agents import grounding
-from api.bills import _load_all_tariff_schedules
+from services.findings_service import load_all_tariff_schedules
 from models.bill import BillExtraction
 from services.bill_to_tariff import build_calculation_input
 from services.charge_names import charge_component_key
@@ -58,7 +58,7 @@ def _k_electric_001(month: str = "2026-01"):
     )
     calc_input, _ = build_calculation_input(extraction, "K-Electric", "A-1(a)")
     calc_input = calc_input.model_copy(update={"consumer_status": "protected"})
-    calculation = calculate_bill(select_tariff(_load_all_tariff_schedules(), calc_input), calc_input)
+    calculation = calculate_bill(select_tariff(load_all_tariff_schedules(), calc_input), calc_input)
     return grounding.ground_bill("k-electric_001", extraction, calculation)
 
 

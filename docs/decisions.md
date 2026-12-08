@@ -241,6 +241,18 @@ a billed Rs 7,626). Findings are cleared when the user edits the extraction, so 
 VITE_MOCK_FINDINGS now turns mocking on only for "populated" or "empty", and the screen shows a "Demo data" label.
 Rejected: hiding the recalculated total (kept, with a label), and changing the backend or the API contract.
 
+## 2026-12-06: Sprint 3 shared contracts added in one PR (SCRUM-41)
+New files `models/anomaly.py` (AnomalyFlag, owner Swati), `models/letter.py` (Tone, LetterRequest,
+LetterResponse, Rehan), `models/routing.py` (ComplaintDestination, Baig) and `models/pipeline.py`
+(PipelineStep, PipelineResponse, Rehan), exactly as in section 6 of the Sprint 3 briefs. `BillExtraction`
+gained `consumer_status`, `document_incomplete` and `reading_type`; all default to "not shown" (None, False,
+None), so stored and sample data still load. Nothing fills them yet: extraction prompt v2 (SCRUM-51) does.
+The recalculate-and-ground logic moved from `get_findings` into `services/findings_service.py`
+(`compute_findings`) so the endpoint and the pipeline share it; behaviour unchanged (201 tests passed before
+and after). It raises `TariffEngineError`, which the endpoint turns into 422 and the pipeline will turn into a
+skipped step. Not included: `detect_anomalies` (Swati), `verify_findings` (Ayesha), CRUD `list_history` (Baig).
+Open: the owners have not yet confirmed field names; changing one now needs the owner and the group.
+
 ## 2026-12-08: Split charge lines compared once; unchecked lines named (SCRUM-41, edge case E3)
 A bill can print one component on several lines (k-electric_002 prints "Uniform Quarterly Adjustment"
 twice; time-of-use bills split energy into peak and off-peak). `ground_bill` compared each line with the
