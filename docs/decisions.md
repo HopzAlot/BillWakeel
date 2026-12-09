@@ -240,7 +240,6 @@ had been checked (data/samples/iesco_001 returns no findings, two warnings and a
 a billed Rs 7,626). Findings are cleared when the user edits the extraction, so they never sit beside changed values.
 VITE_MOCK_FINDINGS now turns mocking on only for "populated" or "empty", and the screen shows a "Demo data" label.
 Rejected: hiding the recalculated total (kept, with a label), and changing the backend or the API contract.
-
 ## 2026-12-06: Independent guardrails verify findings before display (SCRUM-44)
 
 Added `backend/services/guardrails.py` to independently validate generated findings before they are displayed. A finding must have at least medium confidence, consistent arithmetic within the provisional Rs. 1 tolerance, an exact clause ID and text match in the correct DISCO's tariff index, and a clause effective for the bill's billing month. Its source URL must be a valid HTTP(S) URL and match the indexed chunk URL when one is available. An optional `trusted_urls` allowlist can further restrict accepted source URLs. Duplicate findings are removed. Findings containing accusatory wording (fraud, cheat, steal, illegal or scam) are rewritten in neutral language. Every rejected finding adds a warning to `FindingsResponse.warnings`.
@@ -251,4 +250,131 @@ The E2 guardrail also rejects bills whose billing month predates the earliest ef
 
 Rejected: allowing low-confidence or weakly supported findings through with a warning; they are withheld instead. The guardrails do not change the shared Finding/FindingsResponse contract or tariff retrieval implementation.
 
-Validation: 20 focused guardrail tests passed, and the full test suite passed in WSL2 (221 passed, 1 expected xfailed, 1 existing deprecation warning). Windows-native test execution remains affected by the existing Windows Application Control block on `torch_python.dll`.
+Validation: 33 focused guardrail tests passed, and 4 real-bill tests passed. Windows-native test execution remains affected by the existing Windows Application Control block on `torch_python.dll`.
+
+## 2026-12-06: Sprint 3 shared contracts added in one PR (SCRUM-41)
+
+New files `models/anomaly.py` (AnomalyFlag, owner Swati), `models/letter.py` (Tone, LetterRequest,
+LetterResponse, Rehan), `models/routing.py` (ComplaintDestination, Baig) and `models/pipeline.py`
+(PipelineStep, PipelineResponse, Rehan), exactly as in section 6 of the Sprint 3 briefs. `BillExtraction`
+gained `consumer_status`, `document_incomplete` and `reading_type`; all default to "not shown" (None, False,
+None), so stored and sample data still load. Nothing fills them yet: extraction prompt v2 (SCRUM-51) does.
+The recalculate-and-ground logic moved from `get_findings` into `services/findings_service.py`
+(`compute_findings`) so the endpoint and the pipeline share it; behaviour unchanged (201 tests passed before
+and after). It raises `TariffEngineError`, which the endpoint turns into 422 and the pipeline will turn into a
+skipped step. Not included: `detect_anomalies` (Swati), `verify_findings` (Ayesha), CRUD `list_history` (Baig).
+Open: the owners have not yet confirmed field names; changing one now needs the owner and the group.
+
+## 2026-12-08: Split charge lines compared once; unchecked lines named (SCRUM-41, edge case E3)
+
+A bill can print one component on several lines (k-electric_002 prints "Uniform Quarterly Adjustment"
+twice; time-of-use bills split energy into peak and off-peak). `ground_bill` compared each line with the
+whole expected amount, so a correctly billed component gave false findings. Lines are now grouped by
+component and their sum is compared once. One finding covers the group: its `charge_name` joins the printed
+names with " + " (e.g. "Qtr tariff adjustment + Qtr tariff adjustment") and `billed_amount_pkr` is the sum.
+No field or type changed, but the frontend (SCRUM-34/42) and the guardrails' duplicate check (SCRUM-44)
+should expect joined names. Two silent cases now add a warning: lines that match no component the app
+calculates (fuel adjustment, surcharges, summary-only lines such as "Total Electricity Charges"), so a
+summary-only bill like iesco_003 no longer looks clean; and a difference that cannot be tied to a published
+clause, which is still not shown as a finding. Known gap: if extraction reads one line twice, the copies are
+added together. K-Electric line names (E8) are not recognised yet, so no real bill exercises E3 so far.
+
+## 2026-12-08: K-Electric charge names recognised (SCRUM-41, edge case E8)
+
+K-Electric prints "Sales Tax u/s 3(1)" (GST; section 3(1) of the Sales Tax Act 1990 is the standard rate),
+"Uniform Quarterly Adjustment" (QTA), "Variable Peak"/"Variable Off Peak", and its energy line with the slab
+in the name, e.g. "Variable Upto 100 Units (Protected)". None was recognised, so those lines were silently not
+checked. They now map by exact wording, plus one narrow pattern for the slab-named energy line that refuses any
+name mentioning a tax, duty, surcharge or adjustment. `charge_component_key` in `services/charge_names.py` is
+now the one place that decides this. Evidence, sample k-electric_001 (read as A-1(a) protected): energy 822.12
+and QTA 25.72 match the engine exactly. Found on the same bill, not fixed here:
+(1) It was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set a Rs. 200/kW fixed charge for protected
+households; the bill prints no fixed charge and says the rebasing will be adjusted later, so its GST (161.03,
+18% of energy + QTA + PHL surcharge + duty) would get a false finding. Recorded as a strict xfail; it belongs
+to E2 (SCRUM-44), which should compare the issue date with the tariff's notification date, not only its
+effective date. (2) K-Electric duty is 1.5% of energy + QTA + PHL surcharge (13.22); the engine uses energy
+only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from
+the app until E7 maps "A1-R".
+
+## 2026-12-07: Consumer status read from the bill, never inferred (SCRUM-51)
+
+Extraction prompt v2 fills `consumer_status` only when the bill prints it (Lifeline, Protected,
+Unprotected/Non-Protected), plus `reading_type` and `document_incomplete`. `build_calculation_input`
+passes the status to the engine, and `withhold_status_dependent_checks` now withholds nothing for A-1(a)
+when the status is known, so energy, fixed charge, GST, duty and QTA are all checked. When the bill does
+not print it, the 2026-11-25 behaviour stays: those charges are not checked and a warning says so.
+Rejected: working the status out from units or from which rate reproduces the energy charge, which
+reads the utility's own classification back and raised false findings before. v1 stays in the repo.
+Review follow-up (PR #31): v2 also forbids personal and account identifiers in every field, including
+`notes` (Sprint 3 brief section 11). A status that cannot apply at the bill's units (protected above 200,
+lifeline above 100) now stops the check with a plain message asking the user to check the status, instead
+of an engine error such as "above the last slab". Only iesco_003 (Unprotected) and k-electric_001
+(Protected) print a status, so only their ground truth sets `consumer_status`; the extraction eval now
+scores it, which also checks that v2 returns null where the bill prints none.
+
+## 2026-12-09: Extraction v2 tightened from its own eval (SCRUM-51, second review of PR #31)
+
+The first v2 eval (kept as docs/eval/2026-12-09-extraction-electricity-v2-before-review.md) showed v2
+guessing in four places, so v2 (not yet merged) was tightened rather than released as is:
+(1) k-electric_002's header is cropped, and v2 returned the MDI value 1 as the sanctioned load; the load now
+comes only from its own label and is null when that is not visible. (2) lesco_002 is net metering with four
+meter registers and no printed total; v2 returned the first register (1,329) as the bill's units. With several
+meter rows and no printed total, units and both readings are now null. (3) iesco_001's by-due total was read
+from the after-due line (7,935 for 7,626), and four bills took the later "After <date>" amount as the first
+after-due total (the known v1 bug); both labels are now spelled out. (4) Black redaction boxes are not an
+incomplete bill. The eval now also scores `reading_type` and `document_incomplete` (k-electric_002 is the
+only incomplete sample; none marks its reading type), takes `--prompt` to run an older version on the same
+bills, names its results file by prompt version and writes UTF-8 (Windows wrote "—" as an invalid byte).
+Status rule tightened after this review: `consumer_status` is filled only when one of the words Lifeline,
+Protected, Unprotected, Un-Protected or Non-Protected is printed as the consumer's status. hazeco_002, which
+prints none, was read as "unprotected" before; the rerun gives consumer_status 11/11 and 152/165 overall
+(docs/eval/2026-12-09-extraction-electricity-v2.md).
+Known issues, next sprint:
+- k-electric_002: units_consumed is null although "16 units" is printed (the several-meter-rows rule
+  overreaches when a total is printed), billing_month is null, and the cropped header is not marked
+  document_incomplete. Low impact for now: the bill is rejected for its missing tariff code and load.
+- hazeco_004: sanctioned_load_kw went from 1.0 to null, probably because "load never MDI" is too strict.
+- hazeco_001: provider read as "HAZACO", and the payable totals were taken one column to the right
+  (by-due 2586 for 2485, after-due 2686 for 2586). The provider does not affect findings; the totals do not
+  feed the tariff check either, but they are shown to the user.
+- iesco_001: tariff_category read as "A1a(01)" without the dash (v1 does the same); the code normaliser
+  accepts it.
+
+## 2026-12-09: Anomaly Agent v1 uses statistics only, with template explanations (SCRUM-37)
+
+`agents/anomaly.py` implements `detect_anomalies(current, history)` from the SCRUM-41 contract. Baseline: the
+median of up to the last 6 earlier bills of the same utility (at least 3 needed); the median ignores one odd
+month better than the mean. A spike is at least 1.5x the baseline and at least 50 units (electricity), 0.1 HM3
+(gas) or Rs 1,000 higher, so small bills do not trigger it. Amount uses payable-by-due-date minus arrears, and
+is flagged only when units did not also spike, so one cause is not reported twice. `estimated_reading` comes
+from `reading_type` (prompt v2, SCRUM-51). Explanations are fixed templates in code: no Gemini call, no invented
+numbers, no extra free-tier use; wording says "worth checking", never that the bill is wrong. Tested on the
+usage history printed on iesco_001 (no flag) and iesco_002 (323 units vs 172, flagged). Limits: summer use can
+trigger a real-but-expected spike (a same-month-last-year baseline needs 12 months of history); the live app
+only has history once SCRUM-42 stores it, until then only `estimated_reading` can fire. Rejected for v1: an
+LLM-written explanation (can come later as prompts/anomaly/v1.md).
+
+## 2026-12-09: Anomaly baseline checks last year's month and uses 12 months of history (SCRUM-37, review of PR #35)
+
+iesco_002 (July 2026, 323 units) was flagged against a Jan-Jun median of 172, but the same bill shows July
+2025 at 532: normal summer use. When the same month last year is in history, a spike (units or amount) must
+now also be at least 1.5x and 50 units (Rs 1,000) above that month, and the explanation names it. Only bills
+from the 12 months before the current one are used, so a bill from two years ago is neither baseline nor
+"last year". The amount-spike text no longer says usage did not rise when this month's units are unknown.
+Second review (PR #35): a same-month-last-year bill is used only when its units (or amount) are above 0;
+a zero month, such as the empty months in k-electric_001's history, says nothing about the season and is
+ignored, so the 6-month median decides alone. A billing month that is not YYYY-MM (the form accepts any
+text) is treated as missing: no history, no crash, but an estimated reading is still flagged; history bills
+with such a month are skipped. The amount text says usage did not rise as much only when units are known
+and did not spike against the median.
+
+## 2026-12-09: Unusable bill values give a plain 422, never a server error (SCRUM-41, edge case E4)
+
+Negative units (net metering), and a sanctioned load of 0 or below, reached the engine's input model and
+crashed `GET /bills/{id}/findings` with a 500. `build_calculation_input` now checks them first and raises
+`BillValueError`, a `TariffEngineError` subclass, with a message that tells the user what to check;
+the endpoint returns that message alone as a 422, without the "Could not match this bill to a tariff"
+prefix, which would be wrong for these. Zero units stays valid (an empty house). As a safety net, any other
+value the engine's model refuses also becomes a `BillValueError`. The pipeline (SCRUM-41) will report the
+same message as a skipped grounding step. Not handled: absurdly large values (e.g. 10^12 units) still
+calculate; we have no official upper limit to check them against.

@@ -207,3 +207,15 @@ def test_each_disco_cites_its_own_duty_clause():
         punjab = retrieve("What is the Electricity Duty?", disco,
                           row_label="Electricity Duty (ED)", contains="1.5%")[0]
         assert punjab.chunk.source_url.endswith("222853.pdf")
+
+
+def test_source_file_uses_forward_slashes_on_windows_paths():
+    # A Windows path, checked on any OS: str() would give backslashes here.
+    from pathlib import PureWindowsPath
+
+    from services.tariff_retrieval import _repo_relative
+
+    root = PureWindowsPath(r"C:\BillWakeel")
+    path = root / "data" / "tariffs" / "raw" / "k-electric" / "tariff_extract_2026.md"
+
+    assert _repo_relative(path, root) == "data/tariffs/raw/k-electric/tariff_extract_2026.md"

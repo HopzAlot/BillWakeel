@@ -18,43 +18,14 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, status
 
 from config import settings
 from agents.extraction import extract_bill, ExtractionError, ExtractionResult
-from agents.grounding import ground_bill
 from models.bill import BillExtraction, BillUploadResponse, ExtractionResponse
 from models.finding import FindingsResponse
-from services.bill_to_tariff import (
-    build_calculation_input,
-    normalize_disco,
-    normalize_tariff_code,
-    withhold_status_dependent_checks,
-)
+from services.bill_to_tariff import BillValueError
+from services.findings_service import compute_findings
 from services.gemini import GeminiError
-from services.tariff_engine import (
-    TariffEngineError,
-    calculate_bill,
-    load_tariff_schedules,
-    select_tariff,
-)
+from services.tariff_engine import TariffEngineError
 
 router = APIRouter(prefix="/bills", tags=["bills"])
-
-_TARIFFS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "tariffs" / "structured"
-
-
-def _load_all_tariff_schedules() -> list:
-    """Load every tariff schedule, from every DISCO's folder.
-
-    A schedule's own `discos` list, not the folder it lives in, decides
-    which DISCOs it applies to (select_tariff filters on that). Pakistan's
-    electricity tariff is nationally uniform by federal subsidy, so most
-    of today's schedules are K-Electric-sourced but declare IESCO and
-    LESCO too — scoping this to one DISCO's own folder would wrongly 404
-    every IESCO/LESCO bill even though a matching schedule already exists.
-    """
-    schedules = []
-    for subdir in sorted(_TARIFFS_DIR.iterdir()):
-        if subdir.is_dir():
-            schedules.extend(load_tariff_schedules(subdir))
-    return schedules
 
 # ---------------------------------------------------------------------------
 # In-memory stores (replaced by a database in Sprint 2)
@@ -264,20 +235,15 @@ async def get_findings(bill_id: str):
         )
 
     try:
-        disco = normalize_disco(extraction.provider)
-        tariff_code = normalize_tariff_code(extraction.tariff_category)
-        calc_input, pre_warnings = build_calculation_input(extraction, disco, tariff_code)
-        schedules = _load_all_tariff_schedules()
-        calc_input, status_warnings, unverifiable = withhold_status_dependent_checks(
-            calc_input
+        return compute_findings(bill_id, extraction)
+    except BillValueError as exc:
+        # A value the user can check and correct (E4): say only that.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
         )
-        tariff = select_tariff(schedules, calc_input)
-        calculation = calculate_bill(tariff, calc_input)
-        calculation.warnings = pre_warnings + status_warnings + calculation.warnings
     except TariffEngineError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Could not match this bill to a tariff on file: {exc}",
         )
-
-    return ground_bill(bill_id, extraction, calculation, unverifiable)
