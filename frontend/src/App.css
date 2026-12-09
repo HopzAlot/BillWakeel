@@ -638,17 +638,29 @@ a {
 .finding-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 8px 12px;
+}
+
+/* A charge_name can be several printed lines joined with " + "
+   (e.g. "Qtr tariff adjustment + Qtr tariff adjustment"), so let the title
+   wrap and shrink instead of squeezing the confidence chip or overflowing. */
+.finding-header h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
 }
 
 .finding-confidence {
+  flex: none;
   padding: 2px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   color: var(--muted);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .finding-confidence.confidence-high {
