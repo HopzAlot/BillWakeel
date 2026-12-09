@@ -247,6 +247,8 @@ Added `backend/services/guardrails.py` to independently validate generated findi
 
 Added `check_bill()` to identify bills that cannot safely be checked, including unsupported utilities/providers, missing or invalid billing months, missing tariff details, invalid units/load, and missing charge lines. It also warns when extracted charge lines do not reconcile with the printed current bill total or when the bill is later than the latest quarterly adjustment recorded in the corpus.
 
+The E2 guardrail also rejects bills whose billing month predates the earliest effective tariff coverage in the selected provider's tariff index. This uses the tariff corpus rather than a hardcoded cutoff date. For example, `lesco_001` (July 2024) is rejected because the available tariff coverage starts in December 2025. If tariff coverage cannot be inspected, a warning is added instead of assuming coverage is valid. Tests cover both an older bill and a bill within the available coverage.
+
 Rejected: allowing low-confidence or weakly supported findings through with a warning; they are withheld instead. The guardrails do not change the shared Finding/FindingsResponse contract or tariff retrieval implementation.
 
 Validation: 20 focused guardrail tests passed, and the full test suite passed in WSL2 (221 passed, 1 expected xfailed, 1 existing deprecation warning). Windows-native test execution remains affected by the existing Windows Application Control block on `torch_python.dll`.

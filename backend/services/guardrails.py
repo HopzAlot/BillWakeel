@@ -37,6 +37,7 @@ _SUPPORTED_PROVIDERS = {
     "k-electric": "k-electric",
     "k electric": "k-electric",
     "ke": "k-electric",
+    "karachi electric": "k-electric",
     "iesco": "iesco",
     "islamabad electric supply": "iesco",
     "lesco": "lesco",
@@ -203,13 +204,43 @@ def check_bill(
         reasons.append(
             "The bill document appears incomplete or cropped."
         )
+    # Reject bills older than the available tariff coverage.
+    if provider_directory and _valid_month(extraction.billing_month):
+        try:
+            disco_dir = _resolve_disco_dir(provider_directory)
+            index = _get_index(disco_dir)
+
+            coverage_starts = [
+                chunk.effective_from_month
+                for chunk in index.chunks
+                if chunk.effective_from_month
+            ]
+
+            if coverage_starts:
+                earliest_month = min(coverage_starts)
+
+                if extraction.billing_month < earliest_month:
+                    earliest_label = datetime.strptime(
+                        earliest_month, "%Y-%m"
+                    ).strftime("%B %Y")
+
+                    reasons.append(
+                        "This bill is older than the available tariff data. "
+                        f"Tariff coverage starts in {earliest_label}."
+                    )
+
+        except (ValueError, FileNotFoundError):
+            warnings.append(
+                "The tariff corpus could not be checked for its "
+                "earliest coverage period."
+            )
 
     # Compare extracted current charges with the printed bill total.
     # Arrears are excluded because they are not current-period charges.
     total = extraction.total_payable_by_due_date
     arrears = extraction.arrears_pkr or 0.0
 
-    if extraction.charges and total is not None:
+    if not reasons and extraction.charges and total is not None:
         if (
             all(_is_finite_number(line.amount_pkr)
                 for line in extraction.charges)
