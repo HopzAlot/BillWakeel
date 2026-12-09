@@ -632,3 +632,127 @@ a {
   font-size: var(--text-sm);
   line-height: 1.6;
 }
+
+/* ---------- Complaint panel (SCRUM-40) ---------- */
+.complaint-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.complaint-panel h2 {
+  margin: 0;
+  color: var(--ivory);
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 1.7rem;
+}
+
+.complaint-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.complaint-details div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.complaint-details dt {
+  flex: none;
+  min-width: 64px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.complaint-details dd {
+  margin: 0;
+  color: var(--ivory);
+  font-size: var(--text-sm);
+}
+
+.complaint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.complaint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ivory);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--duration) ease, background-color var(--duration) ease;
+}
+
+.complaint-button:hover {
+  border-color: var(--sage);
+  background: var(--surface-raised);
+}
+
+.complaint-note,
+.complaint-source,
+.complaint-none,
+.complaint-disclaimer {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.complaint-source a {
+  color: var(--sage-strong);
+}
+
+/* Print-only block: hidden on screen, shown when the user picks
+   "Download as PDF" (the browser print dialog). */
+.print-only {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-only,
+  .print-only * {
+    visibility: visible;
+  }
+  .print-only {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+  }
+  .print-only h1 {
+    font-family: var(--font-serif);
+  }
+  .print-only ul {
+    padding-left: 1.2em;
+  }
+  .print-letter {
+    white-space: pre-wrap;
+    font-family: var(--font-sans);
+    color: #000;
+  }
+}

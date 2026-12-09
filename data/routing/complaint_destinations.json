@@ -1,0 +1,47 @@
+[
+  {
+    "provider": "K-Electric",
+    "office_name": "",
+    "email": null,
+    "postal_address": null,
+    "phone": null,
+    "source_url": "",
+    "verified_on": null
+  },
+  {
+    "provider": "IESCO",
+    "office_name": "",
+    "email": null,
+    "postal_address": null,
+    "phone": null,
+    "source_url": "",
+    "verified_on": null
+  },
+  {
+    "provider": "LESCO",
+    "office_name": "",
+    "email": null,
+    "postal_address": null,
+    "phone": null,
+    "source_url": "",
+    "verified_on": null
+  },
+  {
+    "provider": "SNGPL",
+    "office_name": "",
+    "email": null,
+    "postal_address": null,
+    "phone": null,
+    "source_url": "",
+    "verified_on": null
+  },
+  {
+    "provider": "SSGC",
+    "office_name": "",
+    "email": null,
+    "postal_address": null,
+    "phone": null,
+    "source_url": "",
+    "verified_on": null
+  }
+]

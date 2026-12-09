@@ -359,3 +359,21 @@ prefix, which would be wrong for these. Zero units stays valid (an empty house).
 value the engine's model refuses also becomes a `BillValueError`. The pipeline (SCRUM-41) will report the
 same message as a skipped grounding step. Not handled: absurdly large values (e.g. 10^12 units) still
 calculate; we have no official upper limit to check them against.
+
+## 2026-12-09: Complaint destinations ship as an unverified template and 404 until filled (SCRUM-40)
+`data/routing/complaint_destinations.json` ships with all five providers
+(K-Electric, IESCO, LESCO, SNGPL, SSGC) as empty placeholder rows. A row is
+only served when it records a `source_url` and a `verified_on` date; the
+loader screens for those two fields before validating, so the strict
+`ComplaintDestination` contract (owner Rehan, tested by
+`test_complaint_destination_needs_a_source`) is unchanged and the shipped
+template does not break validation. `GET /complaint-destinations/{provider}`
+returns 404 with a plain-language "no verified contact" message rather than
+500, because a missing contact is an expected state. Provider names are
+matched through `normalize_provider` in `services/bill_to_tariff.py`, which
+reuses the DISCO pattern table and adds SNGPL/SSGC; a name matching two
+suppliers (e.g. "SNGPL SSGC") is ambiguous and 404s rather than guessing.
+Rejected: committing guessed contact details (Brief rule 3: never invent an
+email, phone or address; unverified fields must stay empty) and a
+database-backed table (a reviewed data file is diffable in PRs, which is
+exactly where the verification evidence belongs).

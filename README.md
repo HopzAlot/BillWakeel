@@ -81,6 +81,14 @@ Interactive docs (Swagger UI): http://localhost:8000/docs
 | `POST` | `/bills` | Upload a bill (multipart `file`) | `201` | `415` bad type, `413` too large, `400` empty |
 | `POST` | `/bills/{bill_id}/extract` | Run Extraction Agent | `200` | `404`, `502`, `422` |
 | `PUT` | `/bills/{bill_id}/extraction` | Save corrected values | `200` | `404`, `422` |
+| `GET` | `/bills/{bill_id}/findings` | Recalculate and return cited findings | `200` | `404`, `422` |
+| `GET` | `/complaint-destinations/{provider}` | Verified complaint contact for a provider (full company name OK); K-Electric, IESCO, LESCO, SNGPL, SSGC | `200` | `404` unknown provider or none verified yet |
+
+**Complaint destinations (SCRUM-40)** come from `data/routing/complaint_destinations.json`.
+Only rows recorded against a provider's official page, with a `source_url` and a
+`verified_on` date, are served; the file ships as an unverified template, so
+every provider returns `404` until a contact has been verified. Nothing is sent
+by the app — the UI offers copy, print-to-PDF and `mailto` only.
 
 **Example `curl` commands:**
 
