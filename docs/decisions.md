@@ -556,3 +556,7 @@ status was missing, "no tariff found". `compute_findings` now raises a plain `Bi
 yet, so this bill was not checked."). The findings endpoint answers 422 with that sentence, the pipeline marks grounding
 skipped with it (anomaly still runs), and no letter is offered. Tested for K-Electric and IESCO, with and without a status.
 
+Golden-set re-run on the E7/E2/E9 branch (real model, `docs/eval/2026-12-11-pipeline.md`): still 15/15 complete and 3 bills (the IESCO
+ones) checked. k-electric_001 is no longer an unexplained "no tariff found": its code A1-R is read as A-1(a) (E7) and the bill is then
+skipped with the issue-date reason (E2). This closes the known gap listed at the end of the pipeline entry above.
+
