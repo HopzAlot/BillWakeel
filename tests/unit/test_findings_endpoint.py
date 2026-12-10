@@ -184,3 +184,31 @@ def test_any_other_value_the_engine_refuses_is_a_422_not_a_500(monkeypatch):
 
     assert response.status_code == 422
     assert "monthly_units" in response.json()["detail"]
+
+
+# ── E9: time-of-use bills are refused with the reason ───────────────────
+@pytest.mark.parametrize(
+    "provider, category, status",
+    [
+        ("K-Electric", "A-1b(03)T", "unprotected"),
+        ("K-Electric", "A-1b(03)T", None),  # no status used to give "no tariff found"
+        ("IESCO", "A-1b(03)T", None),
+    ],
+)
+def test_time_of_use_bill_says_why_it_is_not_checked(provider, category, status):
+    body = {**_KE_A1A_BASE, "provider": provider, "tariff_category": category,
+            "consumer_status": status}
+    bill_id = _upload_and_set_extraction(body)
+
+    response = client.get(f"/bills/{bill_id}/findings")
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "time-of-use" in detail and "peak and off-peak" in detail
+    assert "Could not match" not in detail  # not the wrong-tariff message
+    assert "peak_units" not in detail  # not the engine's internal wording
+
+
+def test_a_non_time_of_use_household_bill_is_still_checked():
+    bill_id = _upload_and_set_extraction(_KE_A1A_BASE)
+    assert client.get(f"/bills/{bill_id}/findings").status_code == 200

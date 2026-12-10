@@ -544,3 +544,15 @@ one real bill plus the official wording, and "variable charges" is not defined f
 other variable lines (for example a fuel charge adjustment printed separately) could still differ. Duty differences are never
 shown as a finding anyway, because there is no published clause to cite for them; the base matters through GST and the recalculated total.
 
+## 2026-12-11: Time-of-use bills stay unsupported, with a message that says why (SCRUM-41, edge case E9)
+Twelve tariff codes in the structured data are time-of-use only (A-1(b), A-2(c), B-1(b), B-2(b), B-3, B-4, B-5, C-1(c), C-2(b),
+C-3(b), D-1(b), D-2(b); no code has both a regular and a time-of-use schedule). They price peak and off-peak units separately,
+and `BillExtraction` holds one units figure, so a recalculation would need numbers the app does not read; a K-Electric
+A-1(b) bill also depends on a consumer status the bill does not print for that code. Handling them properly means reading peak
+and off-peak units in the extraction prompt, a contract change beyond Sprint 3, so they stay unsupported. What changed is the
+message: the user used to get the engine's internal wording ("peak_units and off_peak_units are required") or, when the
+status was missing, "no tariff found". `compute_findings` now raises a plain `BillValueError` ("This is a time-of-use bill
+(tariff A-1(b)), which prices peak and off-peak units separately. BillWakeel does not read those two figures from the bill
+yet, so this bill was not checked."). The findings endpoint answers 422 with that sentence, the pipeline marks grounding
+skipped with it (anomaly still runs), and no letter is offered. Tested for K-Electric and IESCO, with and without a status.
+

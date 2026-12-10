@@ -65,6 +65,22 @@ def _check_bill_issued_after_notification(extraction: BillExtraction, tariff) ->
         )
 
 
+def _refuse_time_of_use(tariff_code: str, schedules) -> None:
+    """E9: say plainly why a time-of-use bill is not checked.
+
+    These tariffs price peak and off-peak units separately, and
+    ``BillExtraction`` holds one units figure, so a recalculation would need
+    numbers the app does not read. Without this the user got the engine's
+    internal message, or "no tariff found" when the consumer status was missing.
+    """
+    if any(s.tariff_code == tariff_code and s.metering_type == "tou" for s in schedules):
+        raise BillValueError(
+            f"This is a time-of-use bill (tariff {tariff_code}), which prices peak and off-peak "
+            "units separately. BillWakeel does not read those two figures from the bill yet, "
+            "so this bill was not checked."
+        )
+
+
 def compute_findings(bill_id: str, extraction: BillExtraction) -> FindingsResponse:
     """Recalculate from official tariff data (SCRUM-29), then run the
     Tariff-Grounding Agent (SCRUM-31) over the result.
@@ -74,9 +90,10 @@ def compute_findings(bill_id: str, extraction: BillExtraction) -> FindingsRespon
     """
     disco = normalize_disco(extraction.provider)
     tariff_code, code_warnings = resolve_tariff_code(extraction, disco)
+    schedules = load_all_tariff_schedules()
+    _refuse_time_of_use(tariff_code, schedules)
     calc_input, pre_warnings = build_calculation_input(extraction, disco, tariff_code)
     pre_warnings = code_warnings + pre_warnings
-    schedules = load_all_tariff_schedules()
     calc_input, status_warnings, unverifiable = withhold_status_dependent_checks(calc_input)
     tariff = select_tariff(schedules, calc_input)
     _check_bill_issued_after_notification(extraction, tariff)
