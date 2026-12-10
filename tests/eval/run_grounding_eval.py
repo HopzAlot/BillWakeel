@@ -39,11 +39,11 @@ from services.tariff_engine import (  # noqa: E402
 RESULTS_DIR = REPO_ROOT / "docs" / "eval"
 
 # Real K-Electric A-1(a) protected tariff, 145 units, 2 kW sanctioned load.
-# Energy (1639.45), fixed (600.0), Electricity Duty (24.59) and the
+# Energy (1639.45), fixed (600.0), Electricity Duty (20.27) and the
 # Quarterly Tariff Adjustment (-287.93, sourced from the official Gazette
 # SRO — SCRUM-31, 2026-11-25, see data/tariffs/raw/sources.md S07) are the
 # exact engine-computed values — any finding on those would be a bug.
-# GST's exact value is 355.70; billed here as 855.70, a seeded Rs. 500 error.
+# GST's exact value is 354.92 (recomputed 2026-12-11, K-Electric duty base); billed here as 854.92, a seeded Rs. 500 error.
 SEEDED_EXTRACTION = BillExtraction(
     utility="electricity",
     provider="K-Electric",
@@ -54,8 +54,8 @@ SEEDED_EXTRACTION = BillExtraction(
     charges=[
         ChargeLine(name="Cost of electricity", amount_pkr=1639.45),
         ChargeLine(name="Fixed charges", amount_pkr=600.0),
-        ChargeLine(name="Electricity duty", amount_pkr=24.59),
-        ChargeLine(name="GST", amount_pkr=855.70),  # seeded: real value is 355.70
+        ChargeLine(name="Electricity duty", amount_pkr=20.27),
+        ChargeLine(name="GST", amount_pkr=854.92),  # seeded: exact value is 354.92
         ChargeLine(name="Qtr tariff adjustment", amount_pkr=-287.93),  # exact engine value
         ChargeLine(name="Fuel price adjustment", amount_pkr=71.0),  # still no engine counterpart
     ],

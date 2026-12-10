@@ -13,6 +13,13 @@ Adjustment (QTA) to the K-Electric tariff JSON (SCRUM-31, sourced from the
 official Gazette SRO — see data/tariffs/raw/sources.md S07): the QTA now
 changes energy+fixed+adjustments, which GST is a percentage of, so GST's
 expected value moved from 403.10 to 355.70.
+
+Recomputed 2026-12-11 when K-Electric's electricity duty base changed from
+"energy only" to "variable charges" (energy + quarterly adjustment + surcharges),
+as K-Electric's tariff page says and the real bill k-electric_001 prints. Duty
+is part of GST's base, so GST's clean value moved from 355.70 to 354.92 and the
+clean duty from 24.59 to 20.27. These are seeded-error tests: the clean values
+come from the engine on purpose, so a finding on them would be a bug.
 """
 
 import pytest
@@ -57,7 +64,7 @@ def no_network_gemini(monkeypatch):
     monkeypatch.setattr("agents.grounding.get_llm", _raise)
 
 
-EXACT_GST_PKR = 355.70
+EXACT_GST_PKR = 354.92
 EXACT_QTA_PKR = -287.93
 
 
@@ -71,7 +78,7 @@ def _clean_extraction(gst_amount_pkr: float = EXACT_GST_PKR, qta_amount_pkr: flo
         charges=[
             ChargeLine(name="Cost of electricity", amount_pkr=1639.45),
             ChargeLine(name="Fixed charges", amount_pkr=600.0),
-            ChargeLine(name="Electricity duty", amount_pkr=24.59),
+            ChargeLine(name="Electricity duty", amount_pkr=20.27),
             ChargeLine(name="GST", amount_pkr=gst_amount_pkr),
             ChargeLine(name="Qtr tariff adjustment", amount_pkr=qta_amount_pkr),
             # Still no engine counterpart (FCA/FPA changes monthly, no

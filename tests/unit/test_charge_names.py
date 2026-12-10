@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from agents import grounding
-from services.findings_service import load_all_tariff_schedules
+from services.findings_service import compute_findings, load_all_tariff_schedules
 from models.bill import BillExtraction
-from services.bill_to_tariff import build_calculation_input
+from services.bill_to_tariff import BillValueError, build_calculation_input
 from services.charge_names import charge_component_key
 from services.gemini import GeminiError
 from services.tariff_engine import calculate_bill, select_tariff
@@ -74,16 +74,63 @@ def test_real_k_electric_energy_and_adjustment_lines_are_checked_and_match():
     assert "Sales Tax" not in not_checked[0] and "Variable" not in not_checked[0]
 
 
-@pytest.mark.xfail(
-    reason="E2 (SCRUM-44): issued 8 Jan 2026, before SRO 279 (12 Feb 2026) set the "
-    "Rs. 200/kW protected fixed charge; the bill says the rebasing will be adjusted "
-    "later. Its GST (161.03) has no fixed charge in its base, so a finding is false.",
-    strict=True,
-)
-def test_bill_issued_before_the_tariff_was_notified_gets_no_gst_finding():
-    response = _k_electric_001()
+def _real_k_electric_001(**changes):
+    data = json.loads((SAMPLES / "k-electric_001.json").read_text())
+    return BillExtraction.model_validate({**data, **changes})
 
-    assert not any(f.charge_name.startswith("Sales Tax") for f in response.findings)
+
+def _offline_grounding(monkeypatch):
+    def boom(*a, **k):
+        raise GeminiError("no network in unit tests")
+
+    monkeypatch.setattr("agents.grounding.get_llm", boom)
+
+
+def test_bill_issued_before_the_tariff_was_notified_is_not_checked(monkeypatch):
+    # E2: k-electric_001 was issued 8 Jan 2026. SRO 279 took effect on 1 Jan but
+    # was notified on 12 Feb 2026 (data/tariffs/raw/sources.md, S03), and the
+    # bill says the rebasing will be adjusted later. Its GST (161.03) has no
+    # fixed charge in its base, so checking it against SRO 279 gives a false finding.
+    _offline_grounding(monkeypatch)
+    with pytest.raises(BillValueError) as caught:
+        compute_findings("k-electric_001", _real_k_electric_001())
+    message = str(caught.value)
+    assert "08 January 2026" in message and "12 February 2026" in message
+    assert "not checked" in message
+
+
+def test_the_same_bill_is_checked_once_it_is_issued_after_notification(monkeypatch):
+    _offline_grounding(monkeypatch)
+    response = compute_findings(
+        "k-electric_001", _real_k_electric_001(issue_date="2026-02-20")
+    )
+    assert response.recalculated_total_pkr > 0
+
+
+def test_a_bill_with_no_issue_date_is_still_checked(monkeypatch):
+    # The billing month alone is not enough to say it predates the notification
+    # (a January bill can be issued in February), so no issue date means no E2 skip.
+    _offline_grounding(monkeypatch)
+    response = compute_findings(
+        "k-electric_001", _real_k_electric_001(issue_date=None)
+    )
+    assert response.bill_id == "k-electric_001"
+
+
+def test_k_electric_duty_matches_the_real_bill_when_the_base_is_variable_charges():
+    # k-electric_001 prints Electricity Duty 13.22. K-Electric's tariff page says
+    # duty is 1.5% "of Variable Charges"; here that is energy 822.12 + QTA 25.72
+    # + the PHL surcharge 33.54 printed on the bill (1.5% of 881.38 = 13.22).
+    # Energy-only (the old base) gives 12.33.
+    extraction = _real_k_electric_001(tariff_category="A-1a(01)")
+    calc_input, _ = build_calculation_input(extraction, "K-Electric", "A-1(a)")
+    calc_input = calc_input.model_copy(update={"consumer_status": "protected"})
+    calculation = calculate_bill(
+        select_tariff(load_all_tariff_schedules(), calc_input), calc_input
+    )
+
+    duty = next(t for t in calculation.taxes if t.name == "Electricity Duty")
+    assert duty.amount_pkr == pytest.approx(13.22, abs=0.01)
 
 
 def test_real_split_adjustment_lines_are_one_group():

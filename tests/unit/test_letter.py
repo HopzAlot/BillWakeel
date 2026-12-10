@@ -200,8 +200,8 @@ SEEDED = {
     "charges": [
         {"name": "Cost of electricity", "amount_pkr": 1639.45},
         {"name": "Fixed charges", "amount_pkr": 600.0},
-        {"name": "Electricity duty", "amount_pkr": 24.59},
-        {"name": "GST", "amount_pkr": 855.70},
+        {"name": "Electricity duty", "amount_pkr": 20.27},
+        {"name": "GST", "amount_pkr": 854.92},
         {"name": "Qtr tariff adjustment", "amount_pkr": -287.93},
     ],
 }
@@ -228,13 +228,13 @@ def test_endpoint_writes_a_letter_for_a_real_finding(offline):
     assert response.status_code == 200
     body = response.json()
     assert body["cited_clause_ids"] and body["model"] == "template"
-    assert "GST: billed Rs. 855.70" in body["body"]
+    assert "GST: billed Rs. 854.92" in body["body"]
 
 
 def test_endpoint_uses_the_corrected_values_not_stale_findings(offline):
     bill_id = _bill(SEEDED)
     corrected = {**SEEDED, "charges": [
-        c if c["name"] != "GST" else {**c, "amount_pkr": 355.70} for c in SEEDED["charges"]]}
+        c if c["name"] != "GST" else {**c, "amount_pkr": 354.92} for c in SEEDED["charges"]]}
     client.put(f"/bills/{bill_id}/extraction", json=corrected)
 
     assert client.post(f"/bills/{bill_id}/letter").status_code == 409
