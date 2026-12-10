@@ -426,3 +426,29 @@ def test_real_iesco_corpus_rejects_altered_clause_text():
 )
 def test_provider_aliases_match_application_normalization(provider):
     assert _normalise_provider(provider) == normalize_disco(provider).lower()
+
+
+# ── Full company names, as the model reads them off a bill ───────────────
+@pytest.mark.parametrize(
+    "printed, directory",
+    [
+        ("Islamabad Electric Supply Company", "iesco"),
+        ("Islamabad Electric Supply Company Ltd", "iesco"),
+        ("Lahore Electric Supply Company", "lesco"),
+        ("K-Electric Limited", "k-electric"),
+        ("K Electric Limited", "k-electric"),
+    ],
+)
+def test_full_company_names_are_recognised(printed, directory):
+    from services.guardrails import _normalise_provider
+
+    assert _normalise_provider(printed) == directory
+
+
+@pytest.mark.parametrize(
+    "printed", ["HAZECO", "Hazara Electric Supply Company", "SNGPL", "", None, "SNGPL SSGC"]
+)
+def test_unsupported_or_ambiguous_names_stay_unsupported(printed):
+    from services.guardrails import _normalise_provider
+
+    assert _normalise_provider(printed) is None
