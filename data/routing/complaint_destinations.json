@@ -20,9 +20,9 @@
   {
     "provider": "LESCO",
     "office_name": "LESCO Head Office, Lahore",
-    "email": "ccms@pitc.com.pk",
+    "email": null,
     "postal_address": "22/A Queens Road, Lahore",
-    "phone": "118",
+    "phone": null,
     "source_url": "https://www.lesco.gov.pk/EODB/contacts.asp",
     "verified_on": "2026-12-10"
   },
