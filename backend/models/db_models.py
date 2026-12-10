@@ -1,22 +1,41 @@
 
-from sqlalchemy import Column, String, Integer, Float, JSON, Text, ForeignKey
+from sqlalchemy import (
+    Column,
+    String,
+    Integer,
+    Float,
+    JSON,
+    Text,
+    ForeignKey,
+    DateTime,
+)
 from sqlalchemy.orm import relationship
 
-from db import Base
+from db import Base, utcnow
 
 
 class Bill(Base):
-    """Database record for an uploaded utility bill."""
+    """Database record for an uploaded utility bill.
+
+    ``session_id`` ties a bill to the lightweight browser session that
+    uploaded it (SCRUM-42). A user can only ever see their own session's
+    bills; the empty-string value that legacy rows backfill to is reserved
+    and never produced by the frontend, so pre-session bills stay hidden.
+    """
 
     __tablename__ = "bills"
 
     bill_id = Column(String, primary_key=True, index=True)
+    session_id = Column(String, nullable=False, default="", index=True)
+    # The generated on-disk file name (<bill_id>.<ext>), never the user's
+    # original upload name, so no personal identifier is retained (Brief §11).
     filename = Column(String, nullable=False)
     content_type = Column(String, nullable=False)
     size_bytes = Column(Integer, nullable=False)
     file_path = Column(String, nullable=False)
     extraction = Column(JSON, nullable=True)
     warnings = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
 
     findings = relationship(
         "Finding",

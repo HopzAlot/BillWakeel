@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from main import app
 from services.gemini import GeminiError
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Session-Id": "test-session"})
 
 FAKE_JPG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
