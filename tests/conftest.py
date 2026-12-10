@@ -8,3 +8,46 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND = str(REPO_ROOT / "backend")
 if BACKEND not in sys.path:
     sys.path.insert(0, BACKEND)
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from db import get_db, init_db
+
+
+@pytest.fixture(autouse=True)
+def db_override():
+    """Point the app's ``get_db`` dependency at a fresh in-memory database.
+
+    Every endpoint that takes ``db: Session = Depends(get_db)`` is
+    intercepted, so no API test ever touches the real ``data/billwakeel.db``
+    (Brief B6: "Do not commit data/billwakeel.db"). A StaticPool keeps all
+    sessions on one connection, so the schema created by ``init_db`` and the
+    sessions handed to the endpoints share it.
+
+    Pure unit tests that build their own engines are unaffected: they never
+    go through the app's dependency.
+    """
+    from main import app
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    init_db(bind=engine)
+    TestSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    def _override():
+        db = TestSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override
+    yield
+    app.dependency_overrides.clear()
+    engine.dispose()

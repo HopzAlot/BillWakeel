@@ -188,7 +188,7 @@ def test_tone_is_passed_through(model_text):
 
 # --- Endpoint -----------------------------------------------------------------
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Session-Id": "test-session"})
 FAKE_JPG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
 # K-Electric A-1(a) protected, 145 units: amounts as printed on sample hazeco_001
@@ -247,3 +247,20 @@ def test_endpoint_uses_the_corrected_values_not_stale_findings(offline):
 ])
 def test_endpoint_errors(offline, make, code):
     assert client.post(f"/bills/{make()}/letter").status_code == code
+
+
+def test_another_session_cannot_draft_a_letter_for_the_bill(offline):
+    bill_id = _bill(SEEDED)
+    other = client.post(
+        f"/bills/{bill_id}/letter", headers={"X-Session-Id": "someone-else"}
+    )
+    assert other.status_code == 404
+
+
+def test_a_bill_older_than_the_tariff_coverage_gets_no_letter(offline):
+    # Billed before the tariff coverage on file starts (E2): the guardrails
+    # say the bill cannot be checked, so no letter is drafted.
+    old = {**SEEDED, "billing_month": "2024-07"}
+    response = client.post(f"/bills/{_bill(old)}/letter")
+    assert response.status_code == 422
+    assert "cannot be checked" in response.json()["detail"]

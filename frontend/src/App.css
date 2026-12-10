@@ -116,10 +116,142 @@ a {
 
 /* ---------- 4. Page containers ---------- */
 .home-page,
-.upload-page {
+.upload-page,
+.history-page {
   box-sizing: border-box;
   width: min(100% - 48px, var(--page-width));
   margin: 0 auto;
+}
+
+.history-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-5) 0;
+  max-width: 640px;
+}
+
+.history-page h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.9rem, 4.5vw, 2.8rem);
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--ivory);
+}
+
+.history-page > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.history-error {
+  margin: 0;
+  color: var(--sage-strong);
+  font-size: var(--text-sm);
+}
+
+.history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  width: 100%;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-row {
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.history-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.history-row-top strong {
+  color: var(--ivory);
+  font-size: var(--text-base);
+}
+
+.history-month {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.history-row-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.history-row-meta dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.history-row-meta dd {
+  margin: 4px 0 0;
+  color: var(--ivory);
+  font-size: var(--text-base);
+}
+
+.history-toggle {
+  margin-top: var(--space-2);
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ivory);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color var(--duration) ease, background-color var(--duration) ease;
+}
+
+.history-toggle:hover:not(:disabled) {
+  border-color: var(--sage);
+  background: var(--surface-raised);
+}
+
+.history-toggle:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.history-detail {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+  .history-row-meta {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- 5. Shared button (Link on Home, <button> on Upload) ---------- */
@@ -506,17 +638,29 @@ a {
 .finding-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 8px 12px;
+}
+
+/* A charge_name can be several printed lines joined with " + "
+   (e.g. "Qtr tariff adjustment + Qtr tariff adjustment"), so let the title
+   wrap and shrink instead of squeezing the confidence chip or overflowing. */
+.finding-header h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
 }
 
 .finding-confidence {
+  flex: none;
   padding: 2px 10px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   color: var(--muted);
   font-size: var(--text-xs);
+  white-space: nowrap;
 }
 
 .finding-confidence.confidence-high {
@@ -631,4 +775,128 @@ a {
   color: var(--muted);
   font-size: var(--text-sm);
   line-height: 1.6;
+}
+
+/* ---------- Complaint panel (SCRUM-40) ---------- */
+.complaint-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.complaint-panel h2 {
+  margin: 0;
+  color: var(--ivory);
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 1.7rem;
+}
+
+.complaint-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.complaint-details div {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.complaint-details dt {
+  flex: none;
+  min-width: 64px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.complaint-details dd {
+  margin: 0;
+  color: var(--ivory);
+  font-size: var(--text-sm);
+}
+
+.complaint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.complaint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ivory);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--duration) ease, background-color var(--duration) ease;
+}
+
+.complaint-button:hover {
+  border-color: var(--sage);
+  background: var(--surface-raised);
+}
+
+.complaint-note,
+.complaint-source,
+.complaint-none,
+.complaint-disclaimer {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.complaint-source a {
+  color: var(--sage-strong);
+}
+
+/* Print-only block: hidden on screen, shown when the user picks
+   "Download as PDF" (the browser print dialog). */
+.print-only {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-only,
+  .print-only * {
+    visibility: visible;
+  }
+  .print-only {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+  }
+  .print-only h1 {
+    font-family: var(--font-serif);
+  }
+  .print-only ul {
+    padding-left: 1.2em;
+  }
+  .print-letter {
+    white-space: pre-wrap;
+    font-family: var(--font-sans);
+    color: #000;
+  }
 }

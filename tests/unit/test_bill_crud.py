@@ -29,16 +29,22 @@ def test_bill_crud_operations():
 
     try:
         with TestSession() as db:
-            # Create and retrieve bill
+            # Create and retrieve bill within its session
             create_bill(
-                db, "test-001", "test.pdf",
-                "application/pdf", 1024, "data/test.pdf"
+                db, "test-001", "session-A",
+                "test-001.pdf",
+                "application/pdf", 1024, "data/test-001.pdf"
             )
-            bill = get_bill(db, "test-001")
+            bill = get_bill(db, "test-001", "session-A")
             assert bill is not None
-            assert bill.filename == "test.pdf"
+            assert bill.filename == "test-001.pdf"
 
-            # Save and retrieve extraction
+            # A different session never sees the bill
+            assert get_bill(db, "test-001", "session-B") is None
+            # No session at all (missing/malformed header) matches nothing
+            assert get_bill(db, "test-001", "") is None
+
+            # Save and retrieve extraction (scoped to the session)
             extraction = BillExtraction(
                 utility="electricity",
                 provider="IESCO",
@@ -51,15 +57,22 @@ def test_bill_crud_operations():
                 ],
             )
 
-            save_extraction(db, "test-001", extraction)
-            saved = get_extraction(db, "test-001")
+            save_extraction(db, "test-001", "session-A", extraction)
+            saved = get_extraction(db, "test-001", "session-A")
 
             assert saved["provider"] == "IESCO"
             assert saved["units_consumed"] == 125.5
             assert saved["charges"][0]["name"] == "Electricity charges"
 
+            # The other session cannot read or write it
+            assert get_extraction(db, "test-001", "session-B") is None
+            assert (
+                save_extraction(db, "test-001", "session-B", extraction)
+                is None
+            )
+
             # Delete bill
-            assert delete_bill(db, "test-001") is True
-            assert get_bill(db, "test-001") is None
+            assert delete_bill(db, "test-001", "session-A") is True
+            assert get_bill(db, "test-001", "session-A") is None
     finally:
         engine.dispose()

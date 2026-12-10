@@ -69,6 +69,30 @@ def normalize_disco(provider: str | None) -> DISCO:
     return found.pop()
 
 
+# Gas: the two national suppliers (SCRUM-40). A bill's provider is often the
+# full company name, so both the short code and the long name are accepted.
+_GAS_PATTERNS: list[tuple[str, str]] = [
+    (r"\bsngpl\b|\bsui northern gas pipeline\b", "SNGPL"),
+    (r"\bssgc\b|\bsui southern gas\b", "SSGC"),
+]
+
+
+def normalize_provider(provider: str | None) -> str | None:
+    """Canonical provider name for the complaint-destination table, or None.
+
+    Reuses `normalize_disco`'s DISCO patterns for the electricity companies and
+    adds the two gas suppliers (SCRUM-40, brief B3 step 3). Returns None when
+    the provider is unknown or ambiguous (a name matching two suppliers) so the
+    endpoint reports 404 rather than guessing or raising."""
+    words = normalize_charge_name(provider or "")
+    found = {
+        name
+        for pattern, name in (*_DISCO_PATTERNS, *_GAS_PATTERNS)
+        if re.search(pattern, words)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
 def normalize_tariff_code(tariff_category: str | None) -> str:
     if not tariff_category:
         raise TariffEngineError("bill has no tariff_category; cannot select a tariff")

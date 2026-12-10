@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from config import settings
 from main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Session-Id": "test-session"})
 
 # Tiny fake files that start with the real "magic bytes" of each format.
 FAKE_JPG = b"\xff\xd8\xff\xe0" + b"0" * 100
@@ -43,7 +43,10 @@ def test_accepts_valid_file_types(name, content, content_type, temp_upload_dir):
     assert r.status_code == 201
     body = r.json()
     assert body["bill_id"]
-    assert body["filename"] == name
+    # The original upload name is never stored or echoed back (Brief §11);
+    # the response carries the generated on-disk file name instead.
+    assert body["filename"].startswith(body["bill_id"])
+    assert body["filename"] != name
     assert body["content_type"] == content_type
     assert body["size_bytes"] == len(content)
     # Saved under the generated id, never the user's filename

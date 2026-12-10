@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import ExtractionForm from "../components/ExtractionForm";
 import FindingsView from "../components/FindingsView";
+import ComplaintPanel from "../components/ComplaintPanel";
 import {
   uploadBill,
   extractBill,
@@ -159,6 +160,13 @@ function UploadPage() {
       )}
       {findingsError && <p role="alert">{findingsError}</p>}
       {findings && <FindingsView findings={findings} isDemo={USE_MOCK_FINDINGS} />}
+
+      {/* SCRUM-40: where to file a complaint for this bill's provider.
+          Until SCRUM-39 lands the letter object, the panel's copy / PDF /
+          mailto actions work on the verified contact block alone. */}
+      {extraction?.provider && (
+        <ComplaintPanel provider={extraction.provider} />
+      )}
     </main>
   );
 }
