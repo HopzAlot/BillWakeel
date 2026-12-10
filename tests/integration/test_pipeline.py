@@ -288,3 +288,11 @@ def test_unsupported_electricity_company_is_skipped_with_a_reason():
     assert s["grounding"]["status"] == "skipped"
     assert "unsupported" in s["grounding"]["detail"]
     assert s["anomaly"]["status"] == "ok"
+
+
+def test_time_of_use_bill_is_skipped_with_the_reason():
+    r = analyse(saved_bill(sample("iesco_001", tariff_category="A-1b(03)T", consumer_status="unprotected")))
+    s = steps(r)
+    assert s["grounding"]["status"] == "skipped"
+    assert "time-of-use" in s["grounding"]["detail"]
+    assert s["anomaly"]["status"] == "ok"

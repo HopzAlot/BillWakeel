@@ -107,6 +107,35 @@ def normalize_tariff_code(tariff_category: str | None) -> str:
     return f"{letter.upper()}-{number}({sub_letter.lower()})"
 
 
+# K-Electric prints its own code "A1-R" on household bills, e.g. sample
+# k-electric_001 (2 kW, "Variable Upto 100 Units (Protected)" at Rs. 10.54, the
+# A-1(a) protected rate). No official document we hold defines the code, so it is
+# read as A-1(a) only where the official schedule allows nothing else: K-Electric,
+# and a sanctioned load under 5 kW (A-1(b) starts at 5 kW). Edge case E7.
+_KE_A1R_RE = re.compile(r"^A\s*-?\s*1\s*-?\s*R$", re.IGNORECASE)
+_A1A_MAX_LOAD_KW = 5.0
+
+
+def resolve_tariff_code(extraction: BillExtraction, disco: DISCO) -> tuple[str, list[str]]:
+    """The tariff code to look up, and any warning about how it was read."""
+    printed = (extraction.tariff_category or "").strip()
+    if disco == "K-Electric" and _KE_A1R_RE.match(printed):
+        load = extraction.sanctioned_load_kw
+        if load is None or not 0 < load < _A1A_MAX_LOAD_KW:
+            raise TariffEngineError(
+                f'K-Electric tariff code "{printed}" can only be read as A-1(a) when the '
+                f"sanctioned load is under {_A1A_MAX_LOAD_KW:g} kW; this bill's load is "
+                f"{'not shown' if load is None else f'{load:g} kW'}, so it cannot be checked yet."
+            )
+        return "A-1(a)", [
+            f'K-Electric prints tariff code "{printed}". The app read it as A-1(a), the '
+            f"household tariff for a sanctioned load under {_A1A_MAX_LOAD_KW:g} kW, because "
+            f"this bill's load is {load:g} kW. No official document we hold defines "
+            f'"{printed}"; if your bill is not a household bill, these results do not apply.'
+        ]
+    return normalize_tariff_code(extraction.tariff_category), []
+
+
 def build_calculation_input(
     extraction: BillExtraction, disco: DISCO, tariff_code: str
 ) -> tuple[TariffCalculationInput, list[str]]:

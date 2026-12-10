@@ -368,6 +368,18 @@ text) is treated as missing: no history, no crash, but an estimated reading is s
 with such a month are skipped. The amount text says usage did not rise as much only when units are known
 and did not spike against the median.
 
+## 2026-12-09: K-Electric code "A1-R" read as A-1(a) only under 5 kW (SCRUM-41, edge case E7)
+K-Electric prints its own code "A1-R" (sample k-electric_001), which normalised to "A-1" and found no tariff.
+No official document we hold or could find defines it: SRO 279, the NEPRA decision and K-Electric's saved
+tariff page do not contain it, and K-Electric's FAQ page names no code (a web search summary claiming it does
+was checked against the page and was wrong). Evidence is the bill itself: 2 kW, energy line "Variable Upto 100
+Units (Protected)" at Rs. 10.54, the A-1(a) protected rate. So `resolve_tariff_code` reads "A1-R" as A-1(a)
+only for K-Electric and a sanctioned load under 5 kW, the official A-1(a) range (A-1(b) starts at 5 kW), and
+always adds a warning saying so. At 5 kW or more, or with no load, it is refused with a plain reason.
+Consequence: k-electric_001 now reaches grounding and gets a false GST finding (161.03 billed, 232.87
+expected), because it was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set the fixed charge included in
+the GST base. That is E2 (SCRUM-44, issue date vs notification date). The E2 issue-date rule was added in the same PR (see the 2026-12-11 entry), so the two ship together.
+
 ## 2026-12-09: Unusable bill values give a plain 422, never a server error (SCRUM-41, edge case E4)
 
 Negative units (net metering), and a sanctioned load of 0 or below, reached the engine's input model and
@@ -501,4 +513,50 @@ failed steps counted as not completing). Three bills (the IESCO ones) are checke
 findings; the rest are skipped with a stated reason. "Completes" measures that a clear result is produced, not that
 the extraction or findings are right. Known gap: `k-electric_001` is skipped (K-Electric code `A1-R` is not
 mapped until E7 merges, and once it is, E2's SRO 279 timing gives a false GST finding).
+
+## 2026-12-11: A bill issued before its tariff was notified is not checked (SCRUM-44, edge case E2, done with E7)
+Guardrails already reject a bill whose month is before the earliest tariff coverage on file (lesco_001, July
+2024). That does not cover a bill inside the coverage window but issued before the tariff was officially
+notified: SRO 279(I)/2026 took effect on 1 January 2026 but was notified on 12 February 2026, so a K-Electric bill
+issued on 8 January (k-electric_001) was billed under the older rates and says its rebasing will be adjusted
+later. Checking it against SRO 279 gave a false GST finding (161.03 printed, 232.87 calculated, because the printed GST base had no
+fixed charge). `TariffSource` gained an optional `notified_on` date, set to 2026-02-12 in all 40 structured
+schedules (all are SRO 279; the date is from the Gazette notification, `data/tariffs/raw/sources.md` S03).
+`compute_findings` now raises a plain `BillValueError` ("issued on 08 January 2026, before the tariff ... was
+officially published on 12 February 2026 ... not checked") when the bill's `issue_date` is earlier than the
+schedule's `notified_on`; the findings endpoint answers 422, the pipeline marks grounding skipped with that sentence, and no letter is
+offered. The rule needs an issue date: a bill with none is still checked, because the billing month alone cannot
+say it predates the notification (a January bill can be issued in February). Rejected: a hardcoded cut-off date in
+code, and skipping only the GST line (every line that depends on the fixed charge or the rates would still be
+compared with rates the bill did not use). The earlier strict xfail for this case is now a passing test, with
+the same bill issued after notification as its control.
+
+## 2026-12-11: K-Electric electricity duty is taken on variable charges, not energy alone (SCRUM-41, K-Electric duty base)
+The 27 K-Electric duty entries in `data/tariffs/structured/k-electric/` had the basis "Base energy charges only". K-Electric's own
+tariff page (saved at `data/tariffs/sources/k-electric/ke_tariff_structure_page_2026-11-25.txt`) says duty is
+"Domestic = 1.5% ... of Variable Charges", and the real bill k-electric_001 prints Electricity Duty 13.22, which is exactly
+1.5% of energy 822.12 + quarterly adjustment 25.72 + the PHL surcharge 33.54 (881.38); energy alone gives 12.33. The basis is
+now "Variable charges: energy + quarterly adjustment + surcharges" (`variable_charges` in `TAX_BASES`), where surcharges are the
+unmatched lines taken from the bill, the same ones GST already included. A test on the real bill expects 13.22. Duty is part of
+GST's base, so GST moves with it, and the clean values in the seeded-error tests changed (duty 24.59 to 20.27, GST 355.70 to
+354.92); they are engine values by design, and the real grounding eval still passes (one seeded finding, caught). Evidence is
+one real bill plus the official wording, and "variable charges" is not defined further on the page, so a K-Electric bill with
+other variable lines (for example a fuel charge adjustment printed separately) could still differ. Duty differences are never
+shown as a finding anyway, because there is no published clause to cite for them; the base matters through GST and the recalculated total.
+
+## 2026-12-11: Time-of-use bills stay unsupported, with a message that says why (SCRUM-41, edge case E9)
+Twelve tariff codes in the structured data are time-of-use only (A-1(b), A-2(c), B-1(b), B-2(b), B-3, B-4, B-5, C-1(c), C-2(b),
+C-3(b), D-1(b), D-2(b); no code has both a regular and a time-of-use schedule). They price peak and off-peak units separately,
+and `BillExtraction` holds one units figure, so a recalculation would need numbers the app does not read; a K-Electric
+A-1(b) bill also depends on a consumer status the bill does not print for that code. Handling them properly means reading peak
+and off-peak units in the extraction prompt, a contract change beyond Sprint 3, so they stay unsupported. What changed is the
+message: the user used to get the engine's internal wording ("peak_units and off_peak_units are required") or, when the
+status was missing, "no tariff found". `compute_findings` now raises a plain `BillValueError` ("This is a time-of-use bill
+(tariff A-1(b)), which prices peak and off-peak units separately. BillWakeel does not read those two figures from the bill
+yet, so this bill was not checked."). The findings endpoint answers 422 with that sentence, the pipeline marks grounding
+skipped with it (anomaly still runs), and no letter is offered. Tested for K-Electric and IESCO, with and without a status.
+
+Golden-set re-run on the E7/E2/E9 branch (real model, `docs/eval/2026-12-11-pipeline.md`): still 15/15 complete and 3 bills (the IESCO
+ones) checked. k-electric_001 is no longer an unexplained "no tariff found": its code A1-R is read as A-1(a) (E7) and the bill is then
+skipped with the issue-date reason (E2). This closes the known gap listed at the end of the pipeline entry above.
 
