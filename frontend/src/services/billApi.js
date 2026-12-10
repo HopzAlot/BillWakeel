@@ -80,6 +80,29 @@ export async function getFindings(billId) {
   return handleResponse(response);
 }
 
+// 4c. Draft a dispute letter from the bill's verified findings (SCRUM-38/39).
+// tone is "polite", "firm" or "blunt". Returns { subject, body,
+// cited_clause_ids, disclaimer, tone, prompt_version, model }. A 409 means
+// there is nothing verified to dispute: the thrown error carries `status`.
+export async function createLetter(billId, tone) {
+  const response = await fetch(
+    `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/letter`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...sessionHeaders() },
+      body: JSON.stringify({ tone }),
+    },
+  );
+
+  if (response.status === 409) {
+    const error = new Error("nothing-to-dispute");
+    error.status = 409;
+    throw error;
+  }
+
+  return handleResponse(response);
+}
+
 // 5. List this session's past bills (newest first). Each row has
 // bill_id, filename, provider, billing_month, units_consumed,
 // total_payable_by_due_date and findings_count.

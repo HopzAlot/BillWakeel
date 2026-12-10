@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import ExtractionForm from "../components/ExtractionForm";
 import FindingsView from "../components/FindingsView";
 import ComplaintPanel from "../components/ComplaintPanel";
+import LetterPanel from "../components/LetterPanel";
 import {
   uploadBill,
   extractBill,
@@ -17,6 +18,7 @@ function UploadPage() {
   const [isAnalysing, setIsAnalysing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [findings, setFindings] = useState(null);
+  const [letter, setLetter] = useState(null);
   const [isLoadingFindings, setIsLoadingFindings] = useState(false);
   const [findingsError, setFindingsError] = useState("");
   const [error, setError] = useState("");
@@ -161,11 +163,16 @@ function UploadPage() {
       {findingsError && <p role="alert">{findingsError}</p>}
       {findings && <FindingsView findings={findings} isDemo={USE_MOCK_FINDINGS} />}
 
+      {/* SCRUM-39: only when there is something to dispute. */}
+      {findings?.findings?.length > 0 && (
+        <LetterPanel billId={billId} findings={findings} onLetterChange={setLetter} />
+      )}
+
       {/* SCRUM-40: where to file a complaint for this bill's provider.
           Until SCRUM-39 lands the letter object, the panel's copy / PDF /
           mailto actions work on the verified contact block alone. */}
       {extraction?.provider && (
-        <ComplaintPanel provider={extraction.provider} />
+        <ComplaintPanel provider={extraction.provider} letter={letter} />
       )}
     </main>
   );

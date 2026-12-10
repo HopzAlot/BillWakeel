@@ -112,7 +112,7 @@ def test_gemini_failure_still_gives_a_valid_letter(model_text):
     letter = write_letter("bill-1", EXTRACTION, _response(_finding()))
 
     assert letter.model == letter_agent.TEMPLATE_MODEL
-    assert letter_agent._TEMPLATE["OPENING"] in letter.body
+    assert letter_agent._TEMPLATES["polite"]["OPENING"] in letter.body
     assert "KE-179-1" in letter.body and "not legal advice" in letter.disclaimer
 
 

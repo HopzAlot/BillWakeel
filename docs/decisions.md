@@ -452,3 +452,25 @@ Rejected: committing guessed contact details (Brief rule 3: never invent an
 email, phone or address; unverified fields must stay empty) and a
 database-backed table (a reviewed data file is diffable in PRs, which is
 exactly where the verification evidence belongs).
+
+## 2026-12-10: Tone changes only the connecting wording of a letter, never a fact (SCRUM-39)
+The letter agent already builds every fact in code (charges, amounts, clause ids, quoted clauses, links,
+disclaimer) and lets the model write only the opening, one linking sentence and the closing, so a tone can
+change nothing but those three sentences. `prompts/letter/v2.md` adds the tone rules: polite is warm,
+firm is direct and asks for a prompt reply without naming a date or number of days, and blunt (shown to the
+user as "No More Mr. Nice Guy") is short, plain and insistent but never insulting, never implying intent.
+v1 is kept for comparison. Each tone also has its own fixed fallback wording in code, so the tone still
+works when the model is offline or its text is rejected, and those templates must pass the same checks as
+model text. Model text is now also rejected if it contains a threat in any tone (court, legal action,
+lawyers, penalties, police, media, "consequences"); the existing checks (no digits, money words, links or
+accusatory words) still apply. Prompt tests (`tests/prompt/test_letter_tones.py`) prove that the same
+amounts, clause ids and numbers appear in all three tones, with fixed wording and with model text, and
+that threats, accusations, insults and invented figures are kept out. With the real model all three
+tones were accepted (not the fallback) in two runs each, and the wording differed by tone. UI: a "Draft letter"
+button appears only when there are findings, with a tone selector, an editable text box and the disclaimer
+always visible. Changing the tone does not touch the text: the user must press "Draft again", and if they
+edited the letter they are asked before it is replaced, so edits are never lost silently. A 409 says there is
+nothing verified to dispute and does not say the bill is correct. When the findings change (a new save) the
+draft is cleared with a notice, because a letter must not describe stale findings. The edited text, not
+the original draft, is what the complaint panel copies, prints or puts in the email. Not tested in a browser.
+

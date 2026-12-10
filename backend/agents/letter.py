@@ -5,7 +5,7 @@ The letter is bound to the findings:
 - Code writes every fact: each charge, billed and expected amount, difference,
   clause id, the quoted clause and its source link.
 - Gemini writes only the opening, one linking sentence and the closing
-  (prompts/letter/v1.md). It is never shown charge names, amounts or any text
+  (prompts/letter/v2.md). It is never shown charge names, amounts or any text
   from the bill, so instruction-like text on a bill cannot reach it.
 - Its text is checked in code: no digits or money words (so no invented amount
   or clause number), no links, no accusatory words. On failure it is asked once more,
@@ -27,7 +27,7 @@ from models.finding import Finding, FindingsResponse
 from models.letter import LetterResponse, Tone
 from services.gemini import GeminiError, extract_text, get_llm, invoke_with_retry
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 TEMPLATE_MODEL = "template"
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -39,23 +39,59 @@ _MAX_PART_CHARS = 400
 _BANNED_RE = re.compile(r"\b(fraud\w*|cheat\w*|steal\w*|stole\w*|illegal\w*|scam\w*)\b", re.I)
 _LINK_RE = re.compile(r"https?://|www\.", re.I)
 # Amounts written out in words ("five hundred rupees") slip past the digit check.
+# No threats in any tone, blunt included: a letter that threatens is a worse
+# letter and could hurt the user.
+_THREAT_RE = re.compile(
+    r"\b(court|sue|sued|suing|lawsuit|lawyer\w*|legal\w*|attorney|penalt\w*|"
+    r"consequences|prosecut\w*|police|media|public)\b",
+    re.I,
+)
 _MONEY_WORDS_RE = re.compile(
     r"\b(rupees?|rs|pkr|hundred|thousand|lakh|lac|crore|percent|per ?cent)\b", re.I
 )
 
-_TEMPLATE = {
-    "OPENING": (
-        "I have compared my electricity bill with the published tariff, and I ask you "
-        "to review the charges listed below."
-    ),
-    "LINK": (
-        "Please check each of these charges against the cited tariff clause and correct "
-        "the bill if any was charged wrongly."
-    ),
-    "CLOSING": (
-        "I would be grateful for a written reply and, if needed, a corrected bill. "
-        "Thank you for your help."
-    ),
+# Fixed wording used when the model is unavailable or its text fails a check.
+# One per tone, so the tone choice still works offline. Same checks as model
+# text: no digits, money words, links, accusations or threats.
+_TEMPLATES: dict[str, dict[str, str]] = {
+    "polite": {
+        "OPENING": (
+            "I have compared my electricity bill with the published tariff, and I would be "
+            "grateful if you could review the charges listed below."
+        ),
+        "LINK": (
+            "Please check each of these charges against the cited tariff clause and correct "
+            "the bill if any was charged wrongly."
+        ),
+        "CLOSING": (
+            "I would appreciate a written reply and, if needed, a corrected bill. "
+            "Thank you for your help."
+        ),
+    },
+    "firm": {
+        "OPENING": (
+            "I have compared my electricity bill with the published tariff. The charges "
+            "listed below need to be reviewed."
+        ),
+        "LINK": (
+            "Check each of these charges against the cited tariff clause and correct the "
+            "bill where it was charged wrongly."
+        ),
+        "CLOSING": (
+            "I expect a prompt written reply and a corrected bill if one is needed."
+        ),
+    },
+    "blunt": {
+        "OPENING": (
+            "I compared my bill with the published tariff. These charges do not match it."
+        ),
+        "LINK": (
+            "Check each one against the clause cited. Fix the ones that are wrong."
+        ),
+        "CLOSING": (
+            "Send me a written reply and a corrected bill. I expect both."
+        ),
+    },
 }
 
 
@@ -181,7 +217,7 @@ def _connecting_text(tone: Tone, count: int) -> tuple[dict[str, str], str]:
             continue
         if parts is not None:
             return parts, settings.gemini_model
-    return dict(_TEMPLATE), TEMPLATE_MODEL
+    return dict(_TEMPLATES[tone]), TEMPLATE_MODEL
 
 
 def _ask_model(tone: Tone, count: int) -> str:
@@ -222,5 +258,6 @@ def _acceptable(text: str) -> bool:
         and not any(ch.isdigit() for ch in text)
         and not _LINK_RE.search(text)
         and not _BANNED_RE.search(text)
+        and not _THREAT_RE.search(text)
         and not _MONEY_WORDS_RE.search(text)
     )

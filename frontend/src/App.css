@@ -900,3 +900,20 @@ a {
     color: #000;
   }
 }
+
+/* SCRUM-39: letter panel */
+.letter-panel textarea {
+  display: block;
+  width: 100%;
+  margin: 0.5rem 0;
+  font: inherit;
+}
+
+.letter-tone {
+  display: block;
+  margin: 0.25rem 0;
+}
+
+.letter-disclaimer {
+  font-size: 0.9rem;
+}
