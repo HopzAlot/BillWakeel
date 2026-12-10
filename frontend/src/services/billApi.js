@@ -1,6 +1,7 @@
 
 import { API_BASE_URL, USE_MOCK_FINDINGS } from "../config";
 import { getMockFindings } from "./mockFindings";
+import { sessionHeaders } from "./session";
 
 async function handleResponse(response) {
   const contentType = response.headers.get("content-type");
@@ -21,6 +22,9 @@ async function handleResponse(response) {
   return data;
 }
 
+// Every request carries the caller's X-Session-Id, so the backend only
+// ever returns data for this browser's session (SCRUM-42, section 6.6).
+
 // 1. Upload the bill file.
 export async function uploadBill(file) {
   const formData = new FormData();
@@ -28,6 +32,7 @@ export async function uploadBill(file) {
 
   const response = await fetch(`${API_BASE_URL}/bills`, {
     method: "POST",
+    headers: sessionHeaders(),
     body: formData,
   });
 
@@ -38,7 +43,7 @@ export async function uploadBill(file) {
 export async function extractBill(billId) {
   const response = await fetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/extract`,
-    { method: "POST" },
+    { method: "POST", headers: sessionHeaders() },
   );
 
   return handleResponse(response);
@@ -50,9 +55,7 @@ export async function saveExtraction(billId, extraction) {
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/extraction`,
     {
       method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json", ...sessionHeaders() },
       body: JSON.stringify(extraction),
     },
   );
@@ -71,7 +74,28 @@ export async function getFindings(billId) {
 
   const response = await fetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/findings`,
+    { headers: sessionHeaders() },
   );
 
+  return handleResponse(response);
+}
+
+// 5. List this session's past bills (newest first). Each row has
+// bill_id, filename, provider, billing_month, units_consumed,
+// total_payable_by_due_date and findings_count.
+export async function getHistory(utility) {
+  const url =
+    `${API_BASE_URL}/history` +
+    (utility ? `?utility=${encodeURIComponent(utility)}` : "");
+  const response = await fetch(url, { headers: sessionHeaders() });
+  return handleResponse(response);
+}
+
+// 6. One bill's saved extraction, findings and warnings for the detail view.
+export async function getHistoryBill(billId) {
+  const response = await fetch(
+    `${API_BASE_URL}/history/${encodeURIComponent(billId)}`,
+    { headers: sessionHeaders() },
+  );
   return handleResponse(response);
 }

@@ -30,14 +30,15 @@ def test_finding_crud_operations():
 
     try:
         with TestSession() as db:
-            # Create a bill
+            # Create a bill in a session
             create_bill(
                 db,
                 "finding-test-001",
-                "test.pdf",
+                "session-A",
+                "finding-test-001.pdf",
                 "application/pdf",
                 1024,
-                "data/test.pdf",
+                "data/finding-test-001.pdf",
             )
 
             # Prepare findings using Rehan's exact schema fields
@@ -74,6 +75,7 @@ def test_finding_crud_operations():
             saved = save_findings(
                 db,
                 "finding-test-001",
+                "session-A",
                 findings,
                 warnings=warnings,
             )
@@ -81,30 +83,39 @@ def test_finding_crud_operations():
             assert saved is not None
             assert len(saved) == 2
 
-            # Retrieve findings
-            retrieved = get_findings(db, "finding-test-001")
+            # Retrieve findings (scoped to the session)
+            retrieved = get_findings(db, "finding-test-001", "session-A")
 
             assert len(retrieved) == 2
             assert retrieved[0].charge_name == "Electricity charges"
             assert retrieved[0].difference_pkr == 500.0
             assert retrieved[1].confidence == "medium"
 
+            # Another session sees no findings for the same bill id
+            assert get_findings(db, "finding-test-001", "session-B") == []
+
             # Retrieve bill with its findings and warnings
-            bill = get_bill_with_findings(db, "finding-test-001")
+            bill = get_bill_with_findings(db, "finding-test-001", "session-A")
 
             assert bill is not None
             assert bill.warnings == warnings
             assert len(bill.findings) == 2
 
             # Saving again should replace old findings
-            save_findings(db, "finding-test-001", [findings[0]])
+            save_findings(db, "finding-test-001", "session-A", [findings[0]])
 
-            updated = get_findings(db, "finding-test-001")
+            updated = get_findings(db, "finding-test-001", "session-A")
             assert len(updated) == 1
             assert updated[0].charge_name == "Electricity charges"
 
-            # Non-existent bill should return None
-            assert save_findings(db, "missing-bill", findings) is None
+            # Non-existent (or other session's) bill should return None
+            assert (
+                save_findings(
+                    db, "finding-test-001", "session-B", findings
+                )
+                is None
+            )
+            assert save_findings(db, "missing-bill", "session-A", findings) is None
 
     finally:
         engine.dispose()

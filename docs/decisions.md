@@ -240,8 +240,20 @@ had been checked (data/samples/iesco_001 returns no findings, two warnings and a
 a billed Rs 7,626). Findings are cleared when the user edits the extraction, so they never sit beside changed values.
 VITE_MOCK_FINDINGS now turns mocking on only for "populated" or "empty", and the screen shows a "Demo data" label.
 Rejected: hiding the recalculated total (kept, with a label), and changing the backend or the API contract.
+## 2026-12-06: Independent guardrails verify findings before display (SCRUM-44)
+
+Added `backend/services/guardrails.py` to independently validate generated findings before they are displayed. A finding must have at least medium confidence, consistent arithmetic within the provisional Rs. 1 tolerance, an exact clause ID and text match in the correct DISCO's tariff index, and a clause effective for the bill's billing month. Its source URL must be a valid HTTP(S) URL and match the indexed chunk URL when one is available. An optional `trusted_urls` allowlist can further restrict accepted source URLs. Duplicate findings are removed. Findings containing accusatory wording (fraud, cheat, steal, illegal or scam) are rewritten in neutral language. Every rejected finding adds a warning to `FindingsResponse.warnings`.
+
+Added `check_bill()` to identify bills that cannot safely be checked, including unsupported utilities/providers, missing or invalid billing months, missing tariff details, invalid units/load, and missing charge lines. It also warns when extracted charge lines do not reconcile with the printed current bill total or when the bill is later than the latest quarterly adjustment recorded in the corpus.
+
+The E2 guardrail also rejects bills whose billing month predates the earliest effective tariff coverage in the selected provider's tariff index. This uses the tariff corpus rather than a hardcoded cutoff date. For example, `lesco_001` (July 2024) is rejected because the available tariff coverage starts in December 2025. If tariff coverage cannot be inspected, a warning is added instead of assuming coverage is valid. Tests cover both an older bill and a bill within the available coverage.
+
+Rejected: allowing low-confidence or weakly supported findings through with a warning; they are withheld instead. The guardrails do not change the shared Finding/FindingsResponse contract or tariff retrieval implementation.
+
+Validation: 33 focused guardrail tests passed, and 4 real-bill tests passed. Windows-native test execution remains affected by the existing Windows Application Control block on `torch_python.dll`.
 
 ## 2026-12-06: Sprint 3 shared contracts added in one PR (SCRUM-41)
+
 New files `models/anomaly.py` (AnomalyFlag, owner Swati), `models/letter.py` (Tone, LetterRequest,
 LetterResponse, Rehan), `models/routing.py` (ComplaintDestination, Baig) and `models/pipeline.py`
 (PipelineStep, PipelineResponse, Rehan), exactly as in section 6 of the Sprint 3 briefs. `BillExtraction`
@@ -254,6 +266,7 @@ skipped step. Not included: `detect_anomalies` (Swati), `verify_findings` (Ayesh
 Open: the owners have not yet confirmed field names; changing one now needs the owner and the group.
 
 ## 2026-12-08: Split charge lines compared once; unchecked lines named (SCRUM-41, edge case E3)
+
 A bill can print one component on several lines (k-electric_002 prints "Uniform Quarterly Adjustment"
 twice; time-of-use bills split energy into peak and off-peak). `ground_bill` compared each line with the
 whole expected amount, so a correctly billed component gave false findings. Lines are now grouped by
@@ -267,6 +280,7 @@ clause, which is still not shown as a finding. Known gap: if extraction reads on
 added together. K-Electric line names (E8) are not recognised yet, so no real bill exercises E3 so far.
 
 ## 2026-12-08: K-Electric charge names recognised (SCRUM-41, edge case E8)
+
 K-Electric prints "Sales Tax u/s 3(1)" (GST; section 3(1) of the Sales Tax Act 1990 is the standard rate),
 "Uniform Quarterly Adjustment" (QTA), "Variable Peak"/"Variable Off Peak", and its energy line with the slab
 in the name, e.g. "Variable Upto 100 Units (Protected)". None was recognised, so those lines were silently not
@@ -279,10 +293,11 @@ households; the bill prints no fixed charge and says the rebasing will be adjust
 18% of energy + QTA + PHL surcharge + duty) would get a false finding. Recorded as a strict xfail; it belongs
 to E2 (SCRUM-44), which should compare the issue date with the tariff's notification date, not only its
 effective date. (2) K-Electric duty is 1.5% of energy + QTA + PHL surcharge (13.22); the engine uses energy
-only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from the
-app until E7 maps "A1-R".
+only (12.33). One bill, under the Rs. 1 tolerance here, but wrong on larger bills. Still not reachable from
+the app until E7 maps "A1-R".
 
 ## 2026-12-07: Consumer status read from the bill, never inferred (SCRUM-51)
+
 Extraction prompt v2 fills `consumer_status` only when the bill prints it (Lifeline, Protected,
 Unprotected/Non-Protected), plus `reading_type` and `document_incomplete`. `build_calculation_input`
 passes the status to the engine, and `withhold_status_dependent_checks` now withholds nothing for A-1(a)
@@ -298,6 +313,7 @@ of an engine error such as "above the last slab". Only iesco_003 (Unprotected) a
 scores it, which also checks that v2 returns null where the bill prints none.
 
 ## 2026-12-09: Extraction v2 tightened from its own eval (SCRUM-51, second review of PR #31)
+
 The first v2 eval (kept as docs/eval/2026-12-09-extraction-electricity-v2-before-review.md) showed v2
 guessing in four places, so v2 (not yet merged) was tightened rather than released as is:
 (1) k-electric_002's header is cropped, and v2 returned the MDI value 1 as the sanctioned load; the load now
@@ -325,6 +341,7 @@ Known issues, next sprint:
   accepts it.
 
 ## 2026-12-09: Anomaly Agent v1 uses statistics only, with template explanations (SCRUM-37)
+
 `agents/anomaly.py` implements `detect_anomalies(current, history)` from the SCRUM-41 contract. Baseline: the
 median of up to the last 6 earlier bills of the same utility (at least 3 needed); the median ignores one odd
 month better than the mean. A spike is at least 1.5x the baseline and at least 50 units (electricity), 0.1 HM3
@@ -338,6 +355,7 @@ only has history once SCRUM-42 stores it, until then only `estimated_reading` ca
 LLM-written explanation (can come later as prompts/anomaly/v1.md).
 
 ## 2026-12-09: Anomaly baseline checks last year's month and uses 12 months of history (SCRUM-37, review of PR #35)
+
 iesco_002 (July 2026, 323 units) was flagged against a Jan-Jun median of 172, but the same bill shows July
 2025 at 532: normal summer use. When the same month last year is in history, a spike (units or amount) must
 now also be at least 1.5x and 50 units (Rs 1,000) above that month, and the explanation names it. Only bills
@@ -351,6 +369,7 @@ with such a month are skipped. The amount text says usage did not rise as much o
 and did not spike against the median.
 
 ## 2026-12-09: Unusable bill values give a plain 422, never a server error (SCRUM-41, edge case E4)
+
 Negative units (net metering), and a sanctioned load of 0 or below, reached the engine's input model and
 crashed `GET /bills/{id}/findings` with a 500. `build_calculation_input` now checks them first and raises
 `BillValueError`, a `TariffEngineError` subclass, with a message that tells the user what to check;
@@ -360,16 +379,50 @@ value the engine's model refuses also becomes a `BillValueError`. The pipeline (
 same message as a skipped grounding step. Not handled: absurdly large values (e.g. 10^12 units) still
 calculate; we have no official upper limit to check them against.
 
-## 2026-12-09: Complaint destinations ship as an unverified template and 404 until filled (SCRUM-40)
-`data/routing/complaint_destinations.json` ships with all five providers
-(K-Electric, IESCO, LESCO, SNGPL, SSGC) as empty placeholder rows. A row is
+## 2026-12-09: Bills are stored in SQLite and scoped to a browser session (SCRUM-42)
+The `/bills` endpoints kept all state in module-level dicts, so a restart wiped it and every browser saw
+every other's bills. SCRUM-42 moves that into SQLite (the models from SCRUM-33, now actually used) and
+ties each bill to a session: the frontend keeps a random UUID in `localStorage` and sends it as
+`X-Session-Id`; every `bill_id` lookup is filtered by that id, so a bill that is not in the caller's
+session is a 404, identical to a bad id — no session can read another's data (Brief §6.6, "a user must
+never see another session's bills"). There are no accounts or passwords; clearing `localStorage` starts a
+new, empty session. Two design choices: (1) a missing or blank header is never a session: an upload without one is a 400, and every lookup with a
+blank id matches nothing, so it can only ever yield an empty list, never leak. (The first version stored
+header-less uploads under `""`, which every header-less client shared; fixed in review.)
+(2) The `Bill` model gained `session_id` and `created_at`, and `init_db()` now runs an idempotent
+`ALTER TABLE` for each — an existing `data/billwakeel.db` from before this sprint is upgraded in place,
+backfilling `session_id` with `""` (a reserved value the frontend never produces, so pre-session bills
+stay hidden from every user). Per Brief §11 the DB stores the generated on-disk file name, never the
+user's original upload name or image bytes. `GET /history` returns a `BillSummary` list (owner Baig) and
+`GET /history/{bill_id}` returns the saved extraction, findings and warnings so the History view shows a
+bill's last check; findings are saved only on a *successful* recalculation, so a half-failed save never
+records a partial result. Saving an edited extraction clears that bill's saved findings and warnings, so
+History never shows new values beside a finding from before the edit. `list_history(db, session_id, utility, exclude_bill_id)` is the CRUD the
+Anomaly Agent (SCRUM-37) and pipeline (SCRUM-41) consume. Rejected: per-bill server-generated tokens and
+a `findings` snapshot table — a plain `save_findings` replace is enough for one user's bills.
+
+## 2026-12-09: Tests run against a per-test in-memory database, not the real file (SCRUM-42)
+With the API now reading and writing SQLite, an endpoint test could corrupt the developer's
+`data/billwakeel.db`. `tests/conftest.py` adds an autouse fixture that points the app's `get_db`
+dependency at a fresh in-memory SQLite (`StaticPool`, so one shared connection) and calls
+`init_db(bind=engine)`; `get_db` stays a generator so FastAPI overrides it cleanly. Every `Depends(get_db)`
+endpoint is thereby intercepted, and no API test touches the real database. The CRUD unit tests keep their
+own `create_engine`/`StaticPool` sessions as before. A `TestClient` that must exercise a 500 (the
+failed-save test) is built with `raise_server_exceptions=False`; the default client re-raises.
+
+## 2026-12-09: Complaint destinations come from a data file of verified rows only (SCRUM-40)
+`data/routing/complaint_destinations.json` holds the five providers
+(K-Electric, IESCO, LESCO, SNGPL, SSGC). Each row was checked against the
+provider's official contact page on 2026-12-10; a field the page does not show
+is left empty (LESCO's page shows no email or helpline number, so both are
+empty, and IESCO has no email). A row is
 only served when it records a `source_url` and a `verified_on` date; the
 loader screens for those two fields before validating, so the strict
 `ComplaintDestination` contract (owner Rehan, tested by
-`test_complaint_destination_needs_a_source`) is unchanged and the shipped
-template does not break validation. `GET /complaint-destinations/{provider}`
-returns 404 with a plain-language "no verified contact" message rather than
-500, because a missing contact is an expected state. Provider names are
+`test_complaint_destination_needs_a_source`) is unchanged and an unverified row
+cannot break validation. `GET /complaint-destinations/{provider}`
+returns 404 with a plain-language "no verified contact" message when a
+provider has no verified row, rather than 500, because a missing contact is an expected state. Provider names are
 matched through `normalize_provider` in `services/bill_to_tariff.py`, which
 reuses the DISCO pattern table and adds SNGPL/SSGC; a name matching two
 suppliers (e.g. "SNGPL SSGC") is ambiguous and 404s rather than guessing.

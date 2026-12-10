@@ -1,23 +1,32 @@
 """Bill endpoints — upload, extract, save corrected extraction, and findings.
 
 Implements the Sprint 1 API contract (Brief §8.2) plus the Sprint 2
-findings endpoint (Brief §8.4, SCRUM-31):
-    POST   /bills                    – upload a bill
+findings endpoint (Brief §8.4, SCRUM-31) and Sprint 3 session-scoped
+persistence (SCRUM-42):
+
+    POST   /bills                    – upload a bill into the caller's session
     POST   /bills/{bill_id}/extract  – run the Extraction Agent
     PUT    /bills/{bill_id}/extraction – save user-corrected values
     GET    /bills/{bill_id}/findings – recalculate and return cited findings
+
+Every bill belongs to a browser session identified by the ``X-Session-Id``
+header. A ``bill_id`` that is not in the caller's session is indistinguishable
+from a bad one: it 404s (section 6.6), so no session can read another's data.
 """
 
 from __future__ import annotations
 
-import os
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, File, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request, status
+from sqlalchemy.orm import Session
 
 from config import settings
 from agents.extraction import extract_bill, ExtractionError, ExtractionResult
+from crud.bills import create_bill, get_bill, get_extraction, save_extraction
+from crud.findings import save_findings
+from db import get_db
 from models.bill import BillExtraction, BillUploadResponse, ExtractionResponse
 from models.finding import FindingsResponse
 from services.bill_to_tariff import BillValueError
@@ -26,14 +35,6 @@ from services.gemini import GeminiError
 from services.tariff_engine import TariffEngineError
 
 router = APIRouter(prefix="/bills", tags=["bills"])
-
-# ---------------------------------------------------------------------------
-# In-memory stores (replaced by a database in Sprint 2)
-# ---------------------------------------------------------------------------
-# bill_id -> metadata dict
-_bill_store: dict[str, dict] = {}
-# bill_id -> BillExtraction
-_extraction_store: dict[str, BillExtraction] = {}
 
 # Allowed MIME types for uploads
 _ALLOWED_CONTENT_TYPES: set[str] = {
@@ -48,6 +49,18 @@ _EXTENSION_MAP: dict[str, str] = {
     "image/png": ".png",
     "application/pdf": ".pdf",
 }
+
+
+def session_id_from(request: Request) -> str:
+    """The caller's session id, or "" when the header is missing or malformed.
+
+    An empty id matches no bill, so requests without a valid session header
+    get 404s everywhere (Brief B8: "missing or malformed session header").
+    The value is only ever compared in the database, never put in a path,
+    so header injection cannot escape the session scope.
+    """
+    header = request.headers.get("X-Session-Id", "")
+    return header.strip()[:64]
 
 
 def _max_upload_bytes() -> int:
@@ -69,7 +82,11 @@ def _upload_dir() -> Path:
     response_model=BillUploadResponse,
     summary="Upload a bill image or PDF",
 )
-async def upload_bill(file: UploadFile = File(...)):
+async def upload_bill(
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
     """Accept a multipart ``file`` upload.
 
     Validates:
@@ -79,8 +96,20 @@ async def upload_bill(file: UploadFile = File(...)):
 
     The file is saved as ``data/uploads/<bill_id>.<ext>`` using a
     generated UUID — the original filename is *never* used as a
-    filesystem path (security: path-traversal prevention).
+    filesystem path (security: path-traversal prevention) and is *never
+    stored* (privacy: Brief §11). The bill record is written to the
+    caller's session (SCRUM-42), so it survives a restart and is invisible
+    to every other session.
     """
+    # ── Session check: never store a bill under the empty id, or every
+    # header-less client would share it.
+    session_id = session_id_from(request)
+    if not session_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing X-Session-Id header.",
+        )
+
     # ── Content-type validation ──────────────────────────────────────
     if file.content_type not in _ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -112,24 +141,26 @@ async def upload_bill(file: UploadFile = File(...)):
             ),
         )
 
-    # ── Persist to disk ──────────────────────────────────────────────
+    # ── Persist to disk under the generated id ───────────────────────
     bill_id = str(uuid.uuid4())
     ext = _EXTENSION_MAP[file.content_type]
     save_path = _upload_dir() / f"{bill_id}{ext}"
     save_path.write_bytes(contents)
 
-    # ── Store metadata in memory ─────────────────────────────────────
-    _bill_store[bill_id] = {
-        "bill_id": bill_id,
-        "filename": file.filename or "unknown",
-        "content_type": file.content_type,
-        "size_bytes": len(contents),
-        "file_path": str(save_path),
-    }
+    # ── Persist the record in the caller's session ───────────────────
+    create_bill(
+        db,
+        bill_id=bill_id,
+        session_id=session_id,
+        filename=f"{bill_id}{ext}",
+        content_type=file.content_type,
+        size_bytes=len(contents),
+        file_path=str(save_path),
+    )
 
     return BillUploadResponse(
         bill_id=bill_id,
-        filename=file.filename or "unknown",
+        filename=f"{bill_id}{ext}",
         content_type=file.content_type,
         size_bytes=len(contents),
     )
@@ -141,26 +172,30 @@ async def upload_bill(file: UploadFile = File(...)):
     response_model=ExtractionResponse,
     summary="Run the Extraction Agent on an uploaded bill",
 )
-async def extract(bill_id: str):
-    """Look up the bill, call ``extract_bill``, and store the result.
+async def extract(
+    request: Request,
+    bill_id: str,
+    db: Session = Depends(get_db),
+):
+    """Look up the session's bill, call ``extract_bill``, and store the result.
 
     Error mapping:
-    - Unknown bill_id → 404
-    - GeminiError     → 502 (model call failed)
-    - ExtractionError → 422 (model output unreadable)
+    - Bill not in this session → 404
+    - GeminiError             → 502 (model call failed)
+    - ExtractionError         → 422 (model output unreadable)
     """
-    if bill_id not in _bill_store:
+    session_id = session_id_from(request)
+    bill = get_bill(db, bill_id, session_id)
+    if bill is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Bill '{bill_id}' not found.",
         )
 
-    meta = _bill_store[bill_id]
-
     try:
         result: ExtractionResult = extract_bill(
-            file_path=meta["file_path"],
-            content_type=meta["content_type"],
+            file_path=bill.file_path,
+            content_type=bill.content_type,
         )
     except GeminiError as exc:
         raise HTTPException(
@@ -173,8 +208,8 @@ async def extract(bill_id: str):
             detail=f"Could not parse model output: {exc}",
         )
 
-    # Store the extraction so it can be retrieved / edited later
-    _extraction_store[bill_id] = result.extraction
+    # Save the extraction so it can be retrieved / edited / re-checked
+    save_extraction(db, bill_id, session_id, result.extraction)
 
     return ExtractionResponse(
         bill_id=bill_id,
@@ -190,19 +225,24 @@ async def extract(bill_id: str):
     response_model=BillExtraction,
     summary="Save user-corrected extraction values",
 )
-async def update_extraction(bill_id: str, body: BillExtraction):
-    """Validate the body against ``BillExtraction`` and store it.
+async def update_extraction(
+    request: Request,
+    bill_id: str,
+    body: BillExtraction,
+    db: Session = Depends(get_db),
+):
+    """Validate the body against ``BillExtraction`` and store it for the session.
 
     Returns the stored extraction.  Pydantic handles 422 automatically
-    if the body doesn't match the schema.
+    if the body doesn't match the schema; a bill that is not in the
+    caller's session is a 404.
     """
-    if bill_id not in _bill_store:
+    if save_extraction(db, bill_id, session_id_from(request), body) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Bill '{bill_id}' not found.",
         )
 
-    _extraction_store[bill_id] = body
     return body
 
 
@@ -212,30 +252,37 @@ async def update_extraction(bill_id: str, body: BillExtraction):
     response_model=FindingsResponse,
     summary="Recalculate a bill and return cited discrepancy findings",
 )
-async def get_findings(bill_id: str):
+async def get_findings(
+    request: Request,
+    bill_id: str,
+    db: Session = Depends(get_db),
+):
     """Recalculate the bill from official tariff data (SCRUM-29) and run
     the Tariff-Grounding Agent (SCRUM-31) over the result.
 
     Error mapping:
-    - Unknown bill_id, or not extracted yet → 404
+    - Bill not in this session, or not extracted yet → 404
     - Can't match the bill to a tariff on file (unsupported DISCO, no
       tariff for this code/category, missing required field) → 422
-    """
-    if bill_id not in _bill_store:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Bill '{bill_id}' not found.",
-        )
 
-    extraction = _extraction_store.get(bill_id)
-    if extraction is None:
+    The findings and the response's warnings are saved with the bill
+    (SCRUM-42) so the History view (section 6.6) can show them; a failed
+    recalculation saves nothing, so an old run never masquerades as a new
+    check.
+    """
+    session_id = session_id_from(request)
+    extraction_data = get_extraction(db, bill_id, session_id)
+    if extraction_data is None:
+        # Either not in this session, or uploaded but not extracted:
+        # both are 404, per the pre-SCRUM-42 behaviour.
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Bill '{bill_id}' has not been extracted yet.",
         )
+    extraction = BillExtraction.model_validate(extraction_data)
 
     try:
-        return compute_findings(bill_id, extraction)
+        response = compute_findings(bill_id, extraction)
     except BillValueError as exc:
         # A value the user can check and correct (E4): say only that.
         raise HTTPException(
@@ -247,3 +294,9 @@ async def get_findings(bill_id: str):
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Could not match this bill to a tariff on file: {exc}",
         )
+
+    # Persist for the History view: the last successful run wins, and
+    # its warnings are stored so "not checked" is never hidden (E1).
+    save_findings(db, bill_id, session_id, response.findings, response.warnings)
+
+    return response
