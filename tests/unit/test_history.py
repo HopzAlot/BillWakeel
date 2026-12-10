@@ -340,3 +340,25 @@ def client():
     conftest.py's ``db_override`` fixture is autouse and already active.
     """
     return TestClient(app)
+
+
+# ── Review fixes: blank session and stale findings ──────────────────────
+def test_upload_without_a_session_header_is_rejected(client):
+    r = client.post(
+        "/bills", files={"file": ("bill.jpg", FAKE_JPG, "image/jpeg")}
+    )
+    assert r.status_code == 400
+
+
+def test_editing_the_extraction_clears_the_old_findings(client):
+    bill_id = _seed(client, SESSION_A, body=_KE_B1A_SEED)
+    before = client.get(f"/history/{bill_id}", headers=SESSION_A).json()
+    assert before["findings"] and before["warnings"]
+
+    r = client.put(
+        f"/bills/{bill_id}/extraction", json=_KE_B1A_SEED, headers=SESSION_A
+    )
+    assert r.status_code == 200
+    after = client.get(f"/history/{bill_id}", headers=SESSION_A).json()
+    assert after["findings"] == []
+    assert after["warnings"] == []

@@ -101,6 +101,15 @@ async def upload_bill(
     caller's session (SCRUM-42), so it survives a restart and is invisible
     to every other session.
     """
+    # ── Session check: never store a bill under the empty id, or every
+    # header-less client would share it.
+    session_id = session_id_from(request)
+    if not session_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing X-Session-Id header.",
+        )
+
     # ── Content-type validation ──────────────────────────────────────
     if file.content_type not in _ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -139,7 +148,6 @@ async def upload_bill(
     save_path.write_bytes(contents)
 
     # ── Persist the record in the caller's session ───────────────────
-    session_id = session_id_from(request)
     create_bill(
         db,
         bill_id=bill_id,

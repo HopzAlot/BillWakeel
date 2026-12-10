@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from config import settings
 from main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Session-Id": "test-session"})
 
 # Tiny fake files that start with the real "magic bytes" of each format.
 FAKE_JPG = b"\xff\xd8\xff\xe0" + b"0" * 100

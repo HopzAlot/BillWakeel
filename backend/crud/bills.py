@@ -45,6 +45,8 @@ def get_bill(db: Session, bill_id: str, session_id: str) -> Bill | None:
     ``session_id`` empty (a missing or malformed header) matches nothing,
     so every bill is a 404 rather than a cross-session read.
     """
+    if not session_id:
+        return None
     return (
         db.query(Bill)
         .filter(Bill.bill_id == bill_id, Bill.session_id == session_id)
@@ -64,6 +66,12 @@ def save_extraction(
         return None
 
     bill.extraction = extraction.model_dump(mode="json")
+    # The saved findings and warnings describe the OLD values. Drop them so
+    # History never shows new values next to a finding from before the edit.
+    db.query(Finding).filter(Finding.bill_id == bill_id).delete(
+        synchronize_session="fetch"
+    )
+    bill.warnings = []
     db.commit()
     db.refresh(bill)
     return bill
