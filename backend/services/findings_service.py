@@ -14,6 +14,7 @@ from agents.grounding import ground_bill
 from models.bill import BillExtraction
 from models.finding import FindingsResponse
 from services.bill_to_tariff import (
+    BillValueError,
     build_calculation_input,
     normalize_disco,
     resolve_tariff_code,
@@ -45,6 +46,25 @@ def load_all_tariff_schedules() -> list:
     return schedules
 
 
+def _check_bill_issued_after_notification(extraction: BillExtraction, tariff) -> None:
+    """E2: a bill issued before its tariff was officially notified used the
+    older rates, so comparing it with the new ones gives false findings.
+
+    Needs the bill's issue date; without one the check cannot be made (the
+    billing month alone is not enough, since a January bill may be issued in
+    February).
+    """
+    notified = tariff.source.notified_on
+    if extraction.issue_date is None or notified is None:
+        return
+    if extraction.issue_date < notified:
+        raise BillValueError(
+            f"This bill was issued on {extraction.issue_date:%d %B %Y}, before the tariff it "
+            f"would be checked against was officially published on {notified:%d %B %Y}. "
+            "It was billed under the older rates, so it was not checked."
+        )
+
+
 def compute_findings(bill_id: str, extraction: BillExtraction) -> FindingsResponse:
     """Recalculate from official tariff data (SCRUM-29), then run the
     Tariff-Grounding Agent (SCRUM-31) over the result.
@@ -59,6 +79,7 @@ def compute_findings(bill_id: str, extraction: BillExtraction) -> FindingsRespon
     schedules = load_all_tariff_schedules()
     calc_input, status_warnings, unverifiable = withhold_status_dependent_checks(calc_input)
     tariff = select_tariff(schedules, calc_input)
+    _check_bill_issued_after_notification(extraction, tariff)
     calculation = calculate_bill(tariff, calc_input)
     calculation.warnings = pre_warnings + status_warnings + calculation.warnings
     return ground_bill(bill_id, extraction, calculation, unverifiable)

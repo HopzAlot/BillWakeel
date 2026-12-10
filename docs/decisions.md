@@ -378,7 +378,7 @@ only for K-Electric and a sanctioned load under 5 kW, the official A-1(a) range 
 always adds a warning saying so. At 5 kW or more, or with no load, it is refused with a plain reason.
 Consequence: k-electric_001 now reaches grounding and gets a false GST finding (161.03 billed, 232.87
 expected), because it was issued on 8 Jan 2026, before SRO 279 (12 Feb 2026) set the fixed charge included in
-the GST base. That is E2 (SCRUM-44, issue date vs notification date). This branch's PR waits until E2 is in dev.
+the GST base. That is E2 (SCRUM-44, issue date vs notification date). The E2 issue-date rule was added in the same PR (see the 2026-12-11 entry), so the two ship together.
 
 ## 2026-12-09: Unusable bill values give a plain 422, never a server error (SCRUM-41, edge case E4)
 
@@ -513,4 +513,21 @@ failed steps counted as not completing). Three bills (the IESCO ones) are checke
 findings; the rest are skipped with a stated reason. "Completes" measures that a clear result is produced, not that
 the extraction or findings are right. Known gap: `k-electric_001` is skipped (K-Electric code `A1-R` is not
 mapped until E7 merges, and once it is, E2's SRO 279 timing gives a false GST finding).
+
+## 2026-12-11: A bill issued before its tariff was notified is not checked (SCRUM-44, edge case E2, done with E7)
+Guardrails already reject a bill whose month is before the earliest tariff coverage on file (lesco_001, July
+2024). That does not cover a bill inside the coverage window but issued before the tariff was officially
+notified: SRO 279(I)/2026 took effect on 1 January 2026 but was notified on 12 February 2026, so a K-Electric bill
+issued on 8 January (k-electric_001) was billed under the older rates and says its rebasing will be adjusted
+later. Checking it against SRO 279 gave a false GST finding (161.03 printed, 232.87 calculated, because the printed GST base had no
+fixed charge). `TariffSource` gained an optional `notified_on` date, set to 2026-02-12 in all 40 structured
+schedules (all are SRO 279; the date is from the Gazette notification, `data/tariffs/raw/sources.md` S03).
+`compute_findings` now raises a plain `BillValueError` ("issued on 08 January 2026, before the tariff ... was
+officially published on 12 February 2026 ... not checked") when the bill's `issue_date` is earlier than the
+schedule's `notified_on`; the findings endpoint answers 422, the pipeline marks grounding skipped with that sentence, and no letter is
+offered. The rule needs an issue date: a bill with none is still checked, because the billing month alone cannot
+say it predates the notification (a January bill can be issued in February). Rejected: a hardcoded cut-off date in
+code, and skipping only the GST line (every line that depends on the fixed charge or the rates would still be
+compared with rates the bill did not use). The earlier strict xfail for this case is now a passing test, with
+the same bill issued after notification as its control.
 
