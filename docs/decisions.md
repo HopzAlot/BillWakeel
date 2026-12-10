@@ -531,3 +531,16 @@ code, and skipping only the GST line (every line that depends on the fixed charg
 compared with rates the bill did not use). The earlier strict xfail for this case is now a passing test, with
 the same bill issued after notification as its control.
 
+## 2026-12-11: K-Electric electricity duty is taken on variable charges, not energy alone (SCRUM-41, K-Electric duty base)
+The 27 K-Electric duty entries in `data/tariffs/structured/k-electric/` had the basis "Base energy charges only". K-Electric's own
+tariff page (saved at `data/tariffs/sources/k-electric/ke_tariff_structure_page_2026-11-25.txt`) says duty is
+"Domestic = 1.5% ... of Variable Charges", and the real bill k-electric_001 prints Electricity Duty 13.22, which is exactly
+1.5% of energy 822.12 + quarterly adjustment 25.72 + the PHL surcharge 33.54 (881.38); energy alone gives 12.33. The basis is
+now "Variable charges: energy + quarterly adjustment + surcharges" (`variable_charges` in `TAX_BASES`), where surcharges are the
+unmatched lines taken from the bill, the same ones GST already included. A test on the real bill expects 13.22. Duty is part of
+GST's base, so GST moves with it, and the clean values in the seeded-error tests changed (duty 24.59 to 20.27, GST 355.70 to
+354.92); they are engine values by design, and the real grounding eval still passes (one seeded finding, caught). Evidence is
+one real bill plus the official wording, and "variable charges" is not defined further on the page, so a K-Electric bill with
+other variable lines (for example a fuel charge adjustment printed separately) could still differ. Duty differences are never
+shown as a finding anyway, because there is no published clause to cite for them; the base matters through GST and the recalculated total.
+

@@ -38,7 +38,7 @@
       "name": "Electricity Duty",
       "type": "percentage",
       "rate": 1.5,
-      "basis": "Base energy charges only",
+      "basis": "Variable charges: energy + quarterly adjustment + surcharges",
       "discos": [
         "K-Electric"
       ]

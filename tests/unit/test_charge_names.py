@@ -117,6 +117,22 @@ def test_a_bill_with_no_issue_date_is_still_checked(monkeypatch):
     assert response.bill_id == "k-electric_001"
 
 
+def test_k_electric_duty_matches_the_real_bill_when_the_base_is_variable_charges():
+    # k-electric_001 prints Electricity Duty 13.22. K-Electric's tariff page says
+    # duty is 1.5% "of Variable Charges"; here that is energy 822.12 + QTA 25.72
+    # + the PHL surcharge 33.54 printed on the bill (1.5% of 881.38 = 13.22).
+    # Energy-only (the old base) gives 12.33.
+    extraction = _real_k_electric_001(tariff_category="A-1a(01)")
+    calc_input, _ = build_calculation_input(extraction, "K-Electric", "A-1(a)")
+    calc_input = calc_input.model_copy(update={"consumer_status": "protected"})
+    calculation = calculate_bill(
+        select_tariff(load_all_tariff_schedules(), calc_input), calc_input
+    )
+
+    duty = next(t for t in calculation.taxes if t.name == "Electricity Duty")
+    assert duty.amount_pkr == pytest.approx(13.22, abs=0.01)
+
+
 def test_real_split_adjustment_lines_are_one_group():
     # k-electric_002 prints the adjustment twice: 0.55 x 0.3298 and 15.45 x 0.3504.
     data = json.loads((SAMPLES / "k-electric_002.json").read_text())
