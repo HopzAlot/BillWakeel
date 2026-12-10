@@ -900,3 +900,20 @@ a {
     color: #000;
   }
 }
+
+/* SCRUM-41: pipeline step list and anomaly flags */
+.pipeline-steps ol,
+.pipeline-steps ul {
+  padding-left: 1.25rem;
+}
+
+.pipeline-step p,
+.anomaly-flag p {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.pipeline-step-skipped,
+.pipeline-step-failed {
+  border-left: 3px solid currentColor;
+  padding-left: 0.5rem;
+}

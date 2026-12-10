@@ -80,6 +80,25 @@ export async function getFindings(billId) {
   return handleResponse(response);
 }
 
+// 4b. Run the whole pipeline once (SCRUM-41): extraction if missing, tariff
+// check, citation verification and the comparison with earlier bills. Returns
+// a PipelineResponse: { bill_id, steps[{name, status, detail}], extraction,
+// findings (null when the bill could not be checked), anomalies[] }.
+// Call it after the user's corrections are saved. See backend/models/pipeline.py.
+export async function analyseBillPipeline(billId) {
+  if (USE_MOCK_FINDINGS) {
+    const findings = await getMockFindings(billId);
+    return { bill_id: billId, steps: [], extraction: null, findings, anomalies: [] };
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/analyse`,
+    { method: "POST", headers: sessionHeaders() },
+  );
+
+  return handleResponse(response);
+}
+
 // 5. List this session's past bills (newest first). Each row has
 // bill_id, filename, provider, billing_month, units_consumed,
 // total_payable_by_due_date and findings_count.
