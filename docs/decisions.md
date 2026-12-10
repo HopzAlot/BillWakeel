@@ -473,4 +473,32 @@ edited the letter they are asked before it is replaced, so edits are never lost 
 nothing verified to dispute and does not say the bill is correct. When the findings change (a new save) the
 draft is cleared with a notice, because a letter must not describe stale findings. The edited text, not
 the original draft, is what the complaint panel copies, prints or puts in the email. Not tested in a browser.
+## 2026-12-10: The pipeline runs four steps with explicit states, fails closed, and shares the engine's provider matcher (SCRUM-41)
+`POST /bills/{bill_id}/analyse` (`agents/orchestrator.py`, `api/pipeline.py`) runs extraction, grounding,
+guardrails and anomaly in that order for a bill in the caller's session, and returns a `PipelineResponse`
+with one `PipelineStep` per step. Extraction runs only when the bill has no saved extraction, so a user's
+corrections are never overwritten (its step then reads "skipped: already read"). A step ends `ok`, `skipped`
+(a known reason it cannot or should not run, always with a plain sentence) or `failed` (something broke).
+A bad step never removes earlier results, and a later step still runs when it does not depend on it: anomaly
+needs only the extraction and the session's history, so it runs even when grounding is skipped. Grounding is
+skipped, with the guardrails' reasons, for a gas bill, an unsupported company, missing details, a cropped
+bill (`document_incomplete`) and a bill older than the tariff coverage on file (E2); E4's plain message
+(negative units, zero load) is used when the values are the cause. Findings fail closed: if the guardrails
+step breaks, no finding is shown, only a warning. If saving to the database fails the results are still
+returned with a warning. Extraction failing is the one case that is an HTTP error (429 when the per-minute
+model limit is hit, 502 for a failed model call, 422 for unreadable output), because there is nothing to
+build on. The same bill cannot be analysed twice at once (a second call gets 409), per process only. No
+retries were added: `invoke_with_retry` already retries once on a server error. Not done: a timeout on the
+model call, and the lock does not span several server processes.
+
+While running the real golden set, the first run checked 0 of 15 bills: `guardrails.check_bill` matched the
+provider by exact string ("IESCO", "KE"), but the model returns the printed company name ("Islamabad Electric
+Supply Company"), so every electricity bill was skipped as "provider unsupported". The guardrails now fall back
+to the tariff engine's own matcher (`normalize_disco`), so the two can no longer disagree about which company a
+bill is from. Golden-set run (`tests/eval/run_pipeline_eval.py`, real model, results in
+`docs/eval/2026-12-10-pipeline.md`): 15/15 bills complete (a result for every bill with no manual step,
+failed steps counted as not completing). Three bills (the IESCO ones) are checked against a tariff, with no
+findings; the rest are skipped with a stated reason. "Completes" measures that a clear result is produced, not that
+the extraction or findings are right. Known gap: `k-electric_001` is skipped (K-Electric code `A1-R` is not
+mapped until E7 merges, and once it is, E2's SRO 279 timing gives a false GST finding).
 
