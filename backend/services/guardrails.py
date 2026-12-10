@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 
 from models.bill import BillExtraction
 from models.finding import FindingsResponse
+from services.bill_to_tariff import normalize_disco
+from services.tariff_engine import TariffEngineError
 from services.tariff_retrieval import _get_index, _resolve_disco_dir
 
 
@@ -44,6 +46,12 @@ _SUPPORTED_PROVIDERS = {
     "lahore electric supply": "lesco",
 }
 
+_ENGINE_DISCO_DIRS = {
+    "K-Electric": "k-electric",
+    "IESCO": "iesco",
+    "LESCO": "lesco",
+}
+
 _DISCO_CODES = {
     "k-electric": "KE",
     "iesco": "IESCO",
@@ -66,7 +74,18 @@ def _normalise_provider(provider: str | None) -> str | None:
         return None
 
     value = provider.strip().lower()
-    return _SUPPORTED_PROVIDERS.get(value)
+    exact = _SUPPORTED_PROVIDERS.get(value)
+    if exact is not None:
+        return exact
+
+    # The model reads the provider as printed, often the full company name
+    # ("Islamabad Electric Supply Company"). Use the same matcher as the tariff
+    # engine so the guardrails and the engine can never disagree about which
+    # company a bill is from.
+    try:
+        return _ENGINE_DISCO_DIRS.get(normalize_disco(provider))
+    except TariffEngineError:
+        return None
 
 
 def _valid_http_url(url: str | None) -> bool:

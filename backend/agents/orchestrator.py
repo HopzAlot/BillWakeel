@@ -124,6 +124,10 @@ def _grounding_step(
 
     can_check, reasons, check_warnings = check_bill(extraction)
     if not can_check:
+        # A gas bill has no electricity company or sanctioned load, so the
+        # other reasons would only be noise: say the one that matters.
+        only = [r for r in reasons if r.startswith("Only electricity")]
+        reasons = only or reasons
         return None, PipelineStep(
             name="grounding",
             status="skipped",

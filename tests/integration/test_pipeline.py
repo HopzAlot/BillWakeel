@@ -130,7 +130,10 @@ def test_unsupported_provider_skips_grounding_but_anomaly_still_runs():
     # A gas bill (SNGPL): not checkable against electricity tariffs.
     r = analyse(saved_bill(sample("sngpl_001", reading_type="estimated")))
     s = steps(r)
-    assert s["grounding"]["status"] == "skipped" and s["grounding"]["detail"]
+    assert s["grounding"]["status"] == "skipped"
+    assert s["grounding"]["detail"] == (
+        "This bill was not checked. Only electricity bills can currently be checked."
+    )
     assert s["guardrails"]["status"] == "skipped"
     assert s["anomaly"]["status"] == "ok"
     assert r.json()["findings"] is None
@@ -270,3 +273,18 @@ def test_other_sessions_bills_do_not_feed_the_anomaly_history():
         saved_bill(sample("iesco_001", billing_month=month, units_consumed=100), other)
     r = analyse(saved_bill(sample("iesco_001", billing_month="2026-05", units_consumed=400)))
     assert r.json()["anomalies"] == []
+
+
+def test_full_company_name_from_the_model_is_still_checked():
+    # The model often returns the printed company name, not the short form.
+    r = analyse(saved_bill(sample("iesco_001", provider="Islamabad Electric Supply Company")))
+    assert steps(r)["grounding"]["status"] == "ok"
+
+
+def test_unsupported_electricity_company_is_skipped_with_a_reason():
+    # HAZECO bills are electricity but not a company the app has tariffs for.
+    r = analyse(saved_bill(sample("hazeco_002")))
+    s = steps(r)
+    assert s["grounding"]["status"] == "skipped"
+    assert "unsupported" in s["grounding"]["detail"]
+    assert s["anomaly"]["status"] == "ok"
