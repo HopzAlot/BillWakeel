@@ -379,6 +379,28 @@ value the engine's model refuses also becomes a `BillValueError`. The pipeline (
 same message as a skipped grounding step. Not handled: absurdly large values (e.g. 10^12 units) still
 calculate; we have no official upper limit to check them against.
 
+## 2026-12-09: Dispute letters are built by code; the model writes only connecting sentences (SCRUM-38)
+`POST /bills/{bill_id}/letter` (body `{"tone": ...}`) returns a `LetterResponse` from `agents/letter.py`.
+Code writes every fact: per finding the printed charge name, billed and expected amounts, difference, clause
+id, quoted clause and source link, plus the subject, blanks for name, reference number and addressee, and
+the disclaimer (not legal advice; figures from the published tariff as recorded in the app; the user reviews
+and sends it; nothing has been sent). Gemini (`prompts/letter/v1.md`) writes only an opening, one linking
+sentence and a closing, and is given only the tone and the number of charges: no bill text reaches it, so a
+charge name worded like an instruction cannot steer it. Its text is rejected if it has any digit, a money word
+(rupees, hundred, lakh...), a link, an accusatory word (fraud, cheat, steal, illegal, scam) or is empty or over
+400 characters; then it is asked once more, then a fixed template is used and `model` says "template".
+Only charges billed above the expected amount are disputed; ones billed below are left out and named in the
+disclaimer, and if nothing is above, the endpoint returns 409 with no model call (also when there are no
+findings). Findings are recalculated from the current values on every call, so an edited bill never gets a
+letter from stale findings. Tone is passed through; only "polite" wording is tuned (SCRUM-39 adds the rest).
+Checked with the real model in all three tones (all accepted) and end to end on a seeded K-Electric bill. On
+the real samples no letter is produced: the IESCO bills have no findings, and lesco_001's two false findings
+(E2) are both under-billed. The endpoint is session-scoped like the other bill endpoints (a bill in another session is a 404) and
+runs the SCRUM-44 guardrails before anything is written: `check_bill` first (a bill it cannot check, such as
+one issued before the tariff coverage on file starts (E2), gets a 422 and no letter, because the E2 rule
+lives in `check_bill`, not in `verify_findings`), then `verify_findings` on the findings, so a letter only
+ever contains findings the guardrails accepted.
+
 ## 2026-12-09: Bills are stored in SQLite and scoped to a browser session (SCRUM-42)
 The `/bills` endpoints kept all state in module-level dicts, so a restart wiped it and every browser saw
 every other's bills. SCRUM-42 moves that into SQLite (the models from SCRUM-33, now actually used) and

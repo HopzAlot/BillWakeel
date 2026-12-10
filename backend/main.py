@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.bills import router as bills_router
+from api.letters import router as letters_router
 from api.routing import router as routing_router
 from api.history import router as history_router
 from api.pipeline import router as pipeline_router
@@ -31,6 +32,7 @@ app.add_middleware(
 )
 
 app.include_router(bills_router)
+app.include_router(letters_router)
 app.include_router(routing_router)
 app.include_router(history_router)
 app.include_router(pipeline_router)
