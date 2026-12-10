@@ -9,12 +9,24 @@ guessing a tariff and silently producing a wrong recalculation.
 
 from __future__ import annotations
 
+import math
 import re
+
+from pydantic import ValidationError
 
 from models.bill import BillExtraction
 from models.tariff import DISCO, TariffCalculationInput
 from services.charge_names import is_surcharge, normalize_charge_name
 from services.tariff_engine import TariffEngineError
+
+
+class BillValueError(TariffEngineError):
+    """A value on the bill (or typed in the form) cannot be used to recalculate.
+
+    Its message is written for the user and asks them to check the value
+    (edge case E4). Subclasses TariffEngineError so every caller that already
+    turns that into a 422 or a skipped step keeps working.
+    """
 
 # "A-1a(01)" (how the Extraction Agent writes a category it read off a bill)
 # -> letter "A", number "1", sub-letter "a". Also accepts the tariff JSON's
@@ -55,6 +67,30 @@ def normalize_disco(provider: str | None) -> DISCO:
             "(K-Electric, IESCO, LESCO only)."
         )
     return found.pop()
+
+
+# Gas: the two national suppliers (SCRUM-40). A bill's provider is often the
+# full company name, so both the short code and the long name are accepted.
+_GAS_PATTERNS: list[tuple[str, str]] = [
+    (r"\bsngpl\b|\bsui northern gas pipeline\b", "SNGPL"),
+    (r"\bssgc\b|\bsui southern gas\b", "SSGC"),
+]
+
+
+def normalize_provider(provider: str | None) -> str | None:
+    """Canonical provider name for the complaint-destination table, or None.
+
+    Reuses `normalize_disco`'s DISCO patterns for the electricity companies and
+    adds the two gas suppliers (SCRUM-40, brief B3 step 3). Returns None when
+    the provider is unknown or ambiguous (a name matching two suppliers) so the
+    endpoint reports 404 rather than guessing or raising."""
+    words = normalize_charge_name(provider or "")
+    found = {
+        name
+        for pattern, name in (*_DISCO_PATTERNS, *_GAS_PATTERNS)
+        if re.search(pattern, words)
+    }
+    return found.pop() if len(found) == 1 else None
 
 
 def normalize_tariff_code(tariff_category: str | None) -> str:
@@ -110,10 +146,32 @@ def build_calculation_input(
     if extraction.sanctioned_load_kw is None:
         raise TariffEngineError("bill has no sanctioned_load_kw; cannot recalculate")
 
+    check_bill_values(extraction.units_consumed, extraction.sanctioned_load_kw)
     check_status_fits_units(extraction.consumer_status, extraction.units_consumed)
 
     warnings: list[str] = []
-    calc_input = TariffCalculationInput(
+    try:
+        calc_input = _calculation_input(extraction, disco, tariff_code)
+    except ValidationError as exc:
+        # Safety net: any other value the engine refuses is a 422, never a 500.
+        fields = ", ".join(str(err["loc"][0]) for err in exc.errors() if err.get("loc"))
+        raise BillValueError(
+            f"Some values on the bill cannot be used to recalculate it ({fields}). "
+            "Please check them in the form and correct them if needed."
+        ) from exc
+
+    if extraction.billing_month is None:
+        warnings.append(
+            "bill has no billing_month; any time-bounded tariff adjustment "
+            "(e.g. the current quarter's QTA) will be skipped rather than guessed."
+        )
+    return calc_input, warnings
+
+
+def _calculation_input(
+    extraction: BillExtraction, disco: DISCO, tariff_code: str
+) -> TariffCalculationInput:
+    return TariffCalculationInput(
         disco=disco,
         tariff_code=tariff_code,
         monthly_units=extraction.units_consumed,
@@ -124,12 +182,28 @@ def build_calculation_input(
             charge.amount_pkr for charge in extraction.charges if is_surcharge(charge.name)
         ),
     )
-    if extraction.billing_month is None:
-        warnings.append(
-            "bill has no billing_month; any time-bounded tariff adjustment "
-            "(e.g. the current quarter's QTA) will be skipped rather than guessed."
+
+
+def check_bill_values(units: float, sanctioned_load_kw: float) -> None:
+    """Raise a plain-language `BillValueError` for values that cannot be
+    recalculated (edge case E4) instead of letting the engine crash."""
+    for value in (units, sanctioned_load_kw):
+        if not math.isfinite(value):
+            raise BillValueError(
+                "A number on the bill could not be read properly. Please check the units "
+                "and sanctioned load in the form."
+            )
+    if units < 0:
+        raise BillValueError(
+            f"The bill shows {units:g} units. Negative units usually mean net metering "
+            "(more electricity sent to the grid than used), and net-metered bills cannot "
+            "be checked yet."
         )
-    return calc_input, warnings
+    if sanctioned_load_kw <= 0:
+        raise BillValueError(
+            f"The sanctioned load is {sanctioned_load_kw:g} kW, but it must be above 0. "
+            "Please check the load printed on the bill and correct it in the form."
+        )
 
 
 def check_status_fits_units(consumer_status: str | None, units: float) -> None:
