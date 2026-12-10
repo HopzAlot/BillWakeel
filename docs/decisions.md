@@ -409,3 +409,24 @@ dependency at a fresh in-memory SQLite (`StaticPool`, so one shared connection) 
 endpoint is thereby intercepted, and no API test touches the real database. The CRUD unit tests keep their
 own `create_engine`/`StaticPool` sessions as before. A `TestClient` that must exercise a 500 (the
 failed-save test) is built with `raise_server_exceptions=False`; the default client re-raises.
+
+## 2026-12-09: Complaint destinations come from a data file of verified rows only (SCRUM-40)
+`data/routing/complaint_destinations.json` holds the five providers
+(K-Electric, IESCO, LESCO, SNGPL, SSGC). Each row was checked against the
+provider's official contact page on 2026-12-10; a field the page does not show
+is left empty (LESCO's page shows no email or helpline number, so both are
+empty, and IESCO has no email). A row is
+only served when it records a `source_url` and a `verified_on` date; the
+loader screens for those two fields before validating, so the strict
+`ComplaintDestination` contract (owner Rehan, tested by
+`test_complaint_destination_needs_a_source`) is unchanged and an unverified row
+cannot break validation. `GET /complaint-destinations/{provider}`
+returns 404 with a plain-language "no verified contact" message when a
+provider has no verified row, rather than 500, because a missing contact is an expected state. Provider names are
+matched through `normalize_provider` in `services/bill_to_tariff.py`, which
+reuses the DISCO pattern table and adds SNGPL/SSGC; a name matching two
+suppliers (e.g. "SNGPL SSGC") is ambiguous and 404s rather than guessing.
+Rejected: committing guessed contact details (Brief rule 3: never invent an
+email, phone or address; unverified fields must stay empty) and a
+database-backed table (a reviewed data file is diffable in PRs, which is
+exactly where the verification evidence belongs).

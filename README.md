@@ -89,6 +89,14 @@ session is a `404`, so one browser never sees another's bills.
 | `GET` | `/bills/{bill_id}/findings` | Recalculate and return cited findings (saved with the bill) | `200` | `404`, `422` |
 | `GET` | `/history` | The session's bills, newest first (`?utility=` to filter) | `200` | — |
 | `GET` | `/history/{bill_id}` | One bill's saved extraction, findings and warnings | `200` | `404` not in session or not extracted |
+| `GET` | `/complaint-destinations/{provider}` | Verified complaint contact for a provider (full company name OK); K-Electric, IESCO, LESCO, SNGPL, SSGC | `200` | `404` unknown provider or none verified yet |
+
+**Complaint destinations (SCRUM-40)** come from `data/routing/complaint_destinations.json`.
+Only rows recorded against a provider's official page, with a `source_url` and a
+`verified_on` date, are served. Fields the official page does not show (for
+example LESCO's email and phone) are left empty and the UI hides them. A
+provider with no verified row returns `404`. Nothing is sent by the app — the UI
+offers copy, print-to-PDF and `mailto` only.
 
 **Example `curl` commands:**
 

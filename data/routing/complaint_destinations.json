@@ -1,0 +1,47 @@
+[
+  {
+    "provider": "K-Electric",
+    "office_name": "KE House",
+    "email": "customer.care@ke.com.pk",
+    "postal_address": "KE House, 39-B, Sunset Boulevard, Phase-II, Defence Housing Authority, Karachi",
+    "phone": "118",
+    "source_url": "https://ke.com.pk/contact/",
+    "verified_on": "2026-12-10"
+  },
+  {
+    "provider": "IESCO",
+    "office_name": "IESCO Head Office",
+    "email": null,
+    "postal_address": "IESCO Head Office, Street 40, Sector G-7/4, Islamabad",
+    "phone": "051-9252937",
+    "source_url": "https://www.iesco.com.pk/contact",
+    "verified_on": "2026-12-10"
+  },
+  {
+    "provider": "LESCO",
+    "office_name": "LESCO Head Office, Lahore",
+    "email": null,
+    "postal_address": "22/A Queens Road, Lahore",
+    "phone": null,
+    "source_url": "https://www.lesco.gov.pk/EODB/contacts.asp",
+    "verified_on": "2026-12-10"
+  },
+  {
+    "provider": "SNGPL",
+    "office_name": "Sui Northern Gas Pipelines Limited",
+    "email": "billing@sngpl.com.pk",
+    "postal_address": "Gas House, 21 Kashmir Road, P.O. Box 56, Lahore 54000, Pakistan",
+    "phone": "1199",
+    "source_url": "https://www.sngpl.com.pk/page.jsp?pgids=0&pgname=contact+us",
+    "verified_on": "2026-12-10"
+  },
+  {
+    "provider": "SSGC",
+    "office_name": "Sui Southern Gas Company Limited",
+    "email": "info@ssgc.com.pk",
+    "postal_address": "ST-4/B, Block 14, Sir Shah Suleman Road, Gulshan-e-Iqbal, Karachi",
+    "phone": "1199",
+    "source_url": "https://www.ssgc.com.pk/web?page_id=132",
+    "verified_on": "2026-12-10"
+  }
+]
