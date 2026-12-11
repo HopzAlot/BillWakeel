@@ -1,0 +1,56 @@
+{
+  "utility": "electricity",
+  "provider": "K-Electric",
+  "billing_month": "2026-04",
+  "issue_date": null,
+  "due_date": "2026-04-14",
+  "tariff_category": null,
+  "sanctioned_load_kw": null,
+  "meter_reading_previous": null,
+  "meter_reading_current": null,
+  "units_consumed": 16,
+  "consumer_status": null,
+  "reading_type": null,
+  "document_incomplete": true,
+  "charges": [
+    {
+      "name": "Fixed Charges",
+      "amount_pkr": 2025.0
+    },
+    {
+      "name": "Variable Off Peak",
+      "amount_pkr": 448.89
+    },
+    {
+      "name": "Variable Peak",
+      "amount_pkr": 140.55
+    },
+    {
+      "name": "Uniform Quarterly Adjustment",
+      "amount_pkr": 0.18
+    },
+    {
+      "name": "Uniform Quarterly Adjustment",
+      "amount_pkr": 5.42
+    },
+    {
+      "name": "FCA Jan-26",
+      "amount_pkr": 66.72
+    },
+    {
+      "name": "Additional Surcharge (PHL)",
+      "amount_pkr": 51.68
+    },
+    {
+      "name": "Sales Tax u/s 3(1)",
+      "amount_pkr": 492.92
+    }
+  ],
+  "arrears_pkr": -0.23,
+  "total_payable_by_due_date": 3232.0,
+  "total_payable_after_due_date": 3369.0,
+  "low_confidence_fields": [
+    "billing_month"
+  ],
+  "notes": "Cropped image: header with bill month, issue date, tariff code and sanctioned load is not visible. Billing month inferred from reading date 28-Mar-26 and due date 14-Apr-26. Time-of-use meter: off-peak 4461-4474 (13 units), peak 1114-1117 (3 units), MDI 1. Fixed charges line shows 3.00 x 675. Electricity charges 2,738.44, current bill 3,231.36. After-due 3,369 for 15-17 Apr, 3,505 after. Low resolution."
+}

@@ -619,3 +619,19 @@ matches "Sui Northern Gas". Observations, not fixed: three clause ids per compan
 a clause id alone does not identify a row, and the quoted text is what makes a citation exact; and the extraction misreads of HAZECO's name (an
 unsupported company) are counted as wrong in the provider score.
 
+## 2026-12-11: Prompt regression tests per agent, and the final prompt versions (SCRUM-45)
+`tests/prompt/` now has fixtures and offline tests for each agent, run with the normal `pytest` (no network, no key). Extraction: the model is
+replaced by fixtures that are real hand-labelled bills (a clean IESCO bill, a K-Electric bill with its header cut off, an SNGPL gas bill), and the tests pin
+what is sent (the prompt text and the image, never the file name), that the reading comes back unchanged with its prompt version, that values the bill does not
+show stay empty, one retry on an invalid reply and a clear error after two, and that the pipeline handles each kind of bill sensibly. Grounding: the model gets the
+prompt plus exactly the verified facts, its sentence is used as written, an empty or failed reply gives the plain fallback sentence, a charge name that reads like an
+instruction appears once, on the labelled "Charge:" line after the rules, and accusatory wording from the model is replaced by the guardrails before it can be shown.
+Letter: the tone tests from SCRUM-39. `test_prompt_versions.py` fails if a prompt file has no changelog row (or the reverse), a row has no Jira key, a newer version file exists
+than the one the code loads, the "Final versions (Sprint 4)" table in `prompts/CHANGELOG.md` differs from the code, a released version was edited, or a safety rule
+(no guessing, no personal identifiers, non-accusatory, no threats, no digits) disappeared from a final prompt. Final versions: extraction v2, grounding v1, letter v2.
+`tests/prompt/test_live_prompts.py` runs the same bills against the real model, only when `RUN_LIVE_PROMPT_TESTS=1` (it spends model calls); on 2026-12-11 four of its five checks
+passed (numbers read correctly on two clear bills, missing values stay empty on the cropped bill, consumer status is never guessed, no personal identifiers). The fifth is a known
+limitation, recorded as an expected failure: extraction prompt v2 does not make the real model set `document_incomplete` on `k-electric_002`. The user is still protected, because the pipeline skips
+that bill when its tariff code and load are empty, but the flag is not reliable; fixing it needs a new prompt version (v3) with its own evaluation, which was not started because the
+versions are now tagged final.
+
