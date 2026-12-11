@@ -597,3 +597,25 @@ at build time, a non-root user); `docs/deployment.md` is the runbook for both pa
 locally, but nothing is deployed, because that needs a hosting account and a choice of host that only the team can make. Not done: a shared
 limit across several server processes (needs a database or Redis), and encryption of the history file.
 
+## 2026-12-11: One evaluation harness for the golden and seeded sets, and the two bugs it found (SCRUM-43)
+`tests/eval/run_full_eval.py` runs the same grounding and guardrails steps the app runs and writes `docs/eval/<date>-full-eval.md`:
+precision and recall of discrepancy detection, citation validity, uncited findings, false-accusation rate, accusatory wording, and (with
+`--extract`, which uses the real model on the 15 sample images) extraction field accuracy. It is offline by default so it can be repeated;
+`--model-phrasing` uses the real model for finding wording. The seeded set is synthetic and is labelled so in the report: six base bills
+(K-Electric, IESCO and LESCO, protected and unprotected) whose clean charges are the engine's own output, with one charge changed by +Rs. 50,
++Rs. 500 or -Rs. 500, plus a clean copy of each as the false-accusation control. That tests whether a known change is found, not whether the
+engine is right about a real bill; for real bills the report only scores extraction against the hand labels and lists any finding for review by
+hand, because we do not know whether a real bill contains a billing error. Recall is counted over the charges the app can cite (energy, fixed
+charge, quarterly adjustment, GST); electricity duty is scored separately because it has no published clause to cite and so is never shown.
+Citation validity is re-checked independently of the guardrails module against the tariff index: the clause exists, the quoted text equals the
+indexed text exactly, the link matches, and the clause is in force in the bill's month. Result of the run on 2026-12-11 (real model for extraction):
+precision 100% (72/72), recall 100% (72/72), citation validity 100% (84/84), 0 uncited findings, 0 false accusations on clean bills, extraction
+field accuracy 96.4% (217/225), and 3 of 15 real bills checked against a tariff (the rest skipped with a reason). Two real bugs were found by
+the first runs and fixed with tests: (1) the guardrails rejected any finding with a negative expected amount unless the charge name contained "qta",
+but K-Electric's quarterly adjustment is a credit printed as "Uniform Quarterly Adjustment", so an error on that line was never shown (recall on it was
+67%); the rule now uses the same name matching as the comparison. (2) The SNGPL company-name pattern needed the singular "pipeline", so the name as
+printed and as the model reads it ("Sui Northern Gas Pipelines Limited") matched nothing, and SNGPL gas bills got no complaint contact (SCRUM-40); it now
+matches "Sui Northern Gas". Observations, not fixed: three clause ids per company are shared by several table rows (12 chunks share `KE-2.1-A-1a(01)`), so
+a clause id alone does not identify a row, and the quoted text is what makes a citation exact; and the extraction misreads of HAZECO's name (an
+unsupported company) are counted as wrong in the provider score.
+

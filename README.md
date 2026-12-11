@@ -208,3 +208,8 @@ python -m pytest -q
 ```
 
 Do not commit `.env` or any real API keys.
+
+## Evaluation
+
+`python tests/eval/run_full_eval.py` runs the golden and seeded sets and writes the metrics to `docs/eval/`
+(add `--extract` to read the 15 sample images with the real model). See `docs/decisions.md` for what the numbers mean.

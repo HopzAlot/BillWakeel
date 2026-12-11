@@ -452,3 +452,31 @@ def test_unsupported_or_ambiguous_names_stay_unsupported(printed):
     from services.guardrails import _normalise_provider
 
     assert _normalise_provider(printed) is None
+
+
+# ── A credit is only expected on the quarterly adjustment ────────────────
+def _credit_finding(name, expected):
+    return Finding(
+        charge_name=name, billed_amount_pkr=212.07 if expected < 0 else 900.0, expected_amount_pkr=expected,
+        difference_pkr=round((212.07 if expected < 0 else 900.0) - expected, 2), clause_id="KE-953-1",
+        clause_text="x", explanation="This charge differs from the published tariff clause.",
+        source_url="https://ke.com.pk/x.pdf",
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Uniform Quarterly Adjustment", "Quarterly Tariff Adjustment (QTA)", "Qtr tariff adjustment",
+     "Uniform Quarterly Adjustment + Qtr tariff adjustment"],
+)
+def test_a_negative_expected_quarterly_adjustment_is_not_rejected_as_invalid(name):
+    from services.guardrails import _may_be_negative
+
+    assert _may_be_negative(name)
+
+
+@pytest.mark.parametrize("name", ["GST", "Cost of electricity", "Fixed charges", "Electricity Duty"])
+def test_a_negative_expected_amount_on_other_charges_is_still_invalid(name):
+    from services.guardrails import _may_be_negative
+
+    assert not _may_be_negative(name)
