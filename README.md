@@ -141,16 +141,25 @@ Add `-H "X-Session-Id: <your-session-id>"` to every `/bills` and `/history` call
 python check_connection.py
 ```
 
-## Team and roles (Sprint 1)
+## Team and roles
 
-| Member | Sprint 1 role |
+| Member | Role in the team |
 |---|---|
 | Muhammad Rehan Saqib | Developer |
 | Muhammad Abdullah Baig | Developer |
-| Ayesha Zafar | Scrum Master |
-| Muhammad Abdullah Swati (GC) | Product Owner |
+| Ayesha Zafar | Developer |
+| Muhammad Abdullah Swati (GC) | Developer |
 
-Roles rotate every sprint. See `docs/` for the schedule.
+Scrum roles rotate every sprint. Everyone is Scrum Master once, Product Owner once and Developer twice, and every member writes code and makes individual commits in every sprint.
+
+| Sprint | Scrum Master | Product Owner | Developers |
+|---|---|---|---|
+| 1 | Ayesha Zafar | Abdullah Swati | Rehan, Baig |
+| 2 | Rehan | Baig | Ayesha, Swati |
+| 3 | Swati | Ayesha | Rehan, Baig |
+| 4 | Baig | Rehan | Ayesha, Swati |
+
+Role responsibilities, the Definition of Ready and Definition of Done: `docs/BillWakeel_DoR_DoD_Roles.md`.
 
 ## Prompts
 
