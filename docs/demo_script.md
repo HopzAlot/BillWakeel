@@ -59,7 +59,7 @@ from our server as soon as it has been read." Show the form: "The AI reads the v
 - **Does it store my personal details?** The prompt tells the model to leave out names and account numbers, but that is the model following an instruction, so we do not claim none are
   ever stored. The photo is deleted after reading; the numbers read are saved in the user's own history and can be deleted at any time.
 - **Why not use the model to decide if a charge is wrong?** Because it can be wrong or be talked into things; code does the arithmetic and a separate check verifies the citation.
-- **What is not covered?** Time-of-use bills, net metering, commercial bills in the golden set, gas and water (not built), distribution companies other than K-Electric, IESCO and LESCO, and
+- **What is not covered?** Time-of-use bills, net metering, commercial bills in the golden set, gas and water (not built), distribution companies other than K-Electric, IESCO and LESCO (dropped on purpose), and
   reading peak/off-peak units. The prompt does not reliably flag a cropped bill (the bill is still skipped because its tariff code and load are missing).
 - **Is it deployed?** Not yet: `docs/deployment.md` is the runbook and the backend image was built and run locally.
 
