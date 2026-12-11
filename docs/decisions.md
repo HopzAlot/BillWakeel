@@ -687,10 +687,11 @@ The team decided on 2026-12-11 not to build gas support (SCRUM-35) or the water 
 the four SNGPL samples stay in the golden set as the "unsupported utility" case, and the complaint contacts for SNGPL and SSGC stay (they help a user whose bill we cannot check). No tariff data, engine support or screens are planned for either
 utility. Water has no sample bill. This is a scope decision, not a failure of the stories: both Jira issues carry a comment saying so and are not part of Sprint 4.
 
-## 2026-12-11: No further distribution companies (SCRUM-36)
+## 2026-12-11: No further distribution companies (SCRUM-36, now SCRUM-52)
 The team decided on 2026-12-11 not to add the remaining distribution companies. Electricity checking stays limited to K-Electric, IESCO and LESCO. A bill from any other company (GEPCO, FESCO, MEPCO, PESCO, HESCO, SEPCO, QESCO,
 TESCO and the HAZECO bills in the golden set) is read and then skipped with "The electricity provider is missing or unsupported"; it is never compared with another company's tariff. The reasons: the tariff rates are uniform across
 the ex-WAPDA companies under SRO 279, but electricity duty is provincial and its rules for Sindh, Khyber Pakhtunkhwa and Balochistan were not verified, each company needs its own cited source text for the clause index, and there are no real
 bills from these companies to test against (the Punjab ones could have been added with synthetic bills only). Adding one later means: a tariff source file per company, a clause extract with its own clause ids, the provider name patterns, the
 duty rule for its province, and at least one real bill. The README and the roadmap say electricity is limited to the three companies.
 
+SCRUM-36 was deleted from Jira by mistake on 2026-12-11, and Jira cannot undo a deletion. It was re-created with the same text, 3 story points, labels and assignee as SCRUM-52, with the descoped comment. Commits and decision entries that name SCRUM-36 mean this story.

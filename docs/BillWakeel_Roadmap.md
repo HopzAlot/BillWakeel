@@ -281,7 +281,7 @@ Write each story in "As a ___, I want ___, so that ___" form with acceptance cri
 
 ## 7. Sprint 4 (Weeks 7–8): Hardening, evaluation, deployment, demo and report
 
-> **Scope change, 2026-12-11:** gas support (3.1, SCRUM-35), the water pilot (4.8, SCRUM-50) and the remaining distribution companies (SCRUM-36) are dropped. Gas bills are still read and are skipped with a clear reason; no water support is planned. See `docs/decisions.md`.
+> **Scope change, 2026-12-11:** gas support (3.1, SCRUM-35), the water pilot (4.8, SCRUM-50) and the remaining distribution companies (SCRUM-36, re-created as SCRUM-52 after an accidental delete) are dropped. Gas bills are still read and are skipped with a clear reason; no water support is planned. See `docs/decisions.md`.
 
 **Sprint goal:** a stable, deployed, measured product plus a complete report and a rehearsed demo.
 
