@@ -578,3 +578,22 @@ mode is a header toggle that blurs the file name, issue and due dates and meter 
 not show them; it changes only what is displayed, not what is stored. The test suite now uploads to a temporary folder (it used to
 leave a fake file in `data/uploads` on every run). Not done: encryption at rest, and a retention limit for the saved values.
 
+## 2026-12-11: Free-tier guards, a per-session reading cache, and a deployment recipe (SCRUM-47)
+The free model quota is shared by every visitor, and only a per-minute counter protected it. Three additions, all in memory
+and per process (so they reset on restart and the backend must run as one process): (1) a daily limit on model calls,
+`GEMINI_RPD` (default 450, a margin under the 500 a day the free tier of the default model allows; 0 turns it off), which
+fails with a plain "daily rate limit" message the pipeline reports as 429; (2) a per-session limit, `SESSION_READS_PER_HOUR`
+(default 20), on how many bills one browser session can have read, so one person cannot use up the quota for everyone, answered
+with 429 and the wait time before any model call is made; (3) a cache of readings keyed by session, image content hash,
+prompt version and model, kept 30 minutes, so uploading the same bill again (a retry, a demo rehearsal) costs no model call and
+does not count toward the limit. The cache is per session on purpose: another session uploading the same image never gets this
+session's reading, and "Delete all my data" clears the session's cache entries and read count. The cache returns copies, so
+edits cannot leak back into it, and a failed reading is never cached. Secrets: the key is only read from the environment,
+`/health/ready` reports whether it is set but never its value (`/health` is unchanged, a test pins its exact output), a
+test fails if a key-like value or `.env` is committed, and the server logs a warning at startup if the key is missing.
+`FRONTEND_ORIGIN` accepts several origins and `DATABASE_PATH` moves the history file to a mounted volume, because mounting a
+volume over `data/` would hide the tariff files. A `Dockerfile` builds the backend (CPU-only torch, the embedding model downloaded
+at build time, a non-root user); `docs/deployment.md` is the runbook for both parts. Honest status: the image was built and run
+locally, but nothing is deployed, because that needs a hosting account and a choice of host that only the team can make. Not done: a shared
+limit across several server processes (needs a database or Redis), and encryption of the history file.
+

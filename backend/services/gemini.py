@@ -26,13 +26,17 @@ class GeminiError(Exception):
 _recent_calls: deque[float] = deque()
 _calls_lock = threading.Lock()
 
+# Calls made today (UTC) by this process, for the daily limit (SCRUM-47).
+_day_count = {"day": None, "calls": 0}
+
 
 def _reserve_call() -> None:
     """Refuse a call that would exceed the per-minute limit.
 
     It fails at once rather than waiting: the endpoints call Gemini
     synchronously, so sleeping here would stall the whole server. Per
-    process only, and the daily limit is not tracked.
+    process only. Also enforces the daily limit (``GEMINI_RPD``), which
+    resets at midnight UTC or when the server restarts.
     """
     with _calls_lock:
         now = time.monotonic()
@@ -43,6 +47,16 @@ def _reserve_call() -> None:
                 f"Gemini rate limit of {settings.gemini_rpm} calls a minute reached; "
                 "try again shortly."
             )
+        if settings.gemini_rpd > 0:
+            today = time.strftime("%Y-%m-%d", time.gmtime())
+            if _day_count["day"] != today:
+                _day_count["day"], _day_count["calls"] = today, 0
+            if _day_count["calls"] >= settings.gemini_rpd:
+                raise GeminiError(
+                    f"Gemini daily rate limit of {settings.gemini_rpd} calls reached; "
+                    "try again tomorrow."
+                )
+            _day_count["calls"] += 1
         _recent_calls.append(now)
 
 

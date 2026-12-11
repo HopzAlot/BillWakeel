@@ -66,3 +66,15 @@ def isolated_upload_dir(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(settings, "upload_dir", str(folder))
     monkeypatch.setattr(settings, "keep_uploads", False)
     return folder
+
+
+@pytest.fixture(autouse=True)
+def fresh_usage_guard():
+    """The reading cache and per-session counters are process memory; start
+    every test with them empty so tests cannot affect each other (SCRUM-47)."""
+    from services import gemini, usage_guard
+
+    usage_guard.reset_all()
+    gemini._day_count.update(day=None, calls=0)
+    yield
+    usage_guard.reset_all()

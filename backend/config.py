@@ -30,6 +30,12 @@ class Settings:
         # KEEP_UPLOADS=1 keeps images (developers, evaluation runs).
         self.keep_uploads: bool = os.getenv("KEEP_UPLOADS", "").lower() in {"1", "true", "yes"}
         self.upload_retention_minutes: int = int(os.getenv("UPLOAD_RETENTION_MINUTES", "120"))
+        # Free-tier guards (SCRUM-47). GEMINI_RPD: model calls per day this process
+        # will make (0 = no limit); the default keeps a margin under the free tier's
+        # 500 a day for the default model. SESSION_READS_PER_HOUR: bills one session
+        # may have read per hour (0 = no limit).
+        self.gemini_rpd: int = int(os.getenv("GEMINI_RPD", "450"))
+        self.session_reads_per_hour: int = int(os.getenv("SESSION_READS_PER_HOUR", "20"))
         self.frontend_origin: str = os.getenv(
             "FRONTEND_ORIGIN", "http://localhost:5173"
         )

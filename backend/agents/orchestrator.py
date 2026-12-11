@@ -28,7 +28,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from agents.anomaly import detect_anomalies
-from agents.extraction import ExtractionError, extract_bill
+from agents.extraction import PROMPT_VERSION, ExtractionError, extract_bill
 from crud.bills import get_bill, list_history, save_extraction
 from crud.findings import save_findings
 from models.anomaly import AnomalyFlag
@@ -41,6 +41,7 @@ from services.gemini import GeminiError
 from services.guardrails import check_bill, verify_findings
 from services.tariff_engine import TariffEngineError
 from services.upload_store import discard_image
+from services.usage_guard import UsageLimitError, read_bill
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,15 @@ def _extraction_step(db: Session, bill, session_id: str) -> tuple[BillExtraction
             ),
         )
     try:
-        result = extract_bill(file_path=bill.file_path, content_type=bill.content_type)
+        result = read_bill(
+            session_id,
+            bill.file_path,
+            bill.content_type,
+            extract_fn=extract_bill,
+            prompt_version=PROMPT_VERSION,
+        )
+    except UsageLimitError as exc:
+        raise PipelineExtractionError(str(exc), rate_limited=True) from exc
     except GeminiError as exc:
         raise PipelineExtractionError(
             f"Reading the bill failed: {exc}", rate_limited=_is_rate_limit(exc)

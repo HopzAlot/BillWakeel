@@ -184,6 +184,11 @@ UPLOAD_DIR=data/uploads
 # (development and evaluation only). Images never read are removed after this many minutes.
 # KEEP_UPLOADS=0
 UPLOAD_RETENTION_MINUTES=120
+# Free-tier guards (0 turns one off), and where the history file lives. See docs/deployment.md.
+GEMINI_RPD=450
+SESSION_READS_PER_HOUR=20
+GEMINI_TIMEOUT_SECONDS=45
+# DATABASE_PATH=data/billwakeel.db
 ```
 
 Start the development server from the `backend/` directory:
