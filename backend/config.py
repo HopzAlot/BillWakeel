@@ -36,6 +36,11 @@ class Settings:
         # may have read per hour (0 = no limit).
         self.gemini_rpd: int = int(os.getenv("GEMINI_RPD", "450"))
         self.session_reads_per_hour: int = int(os.getenv("SESSION_READS_PER_HOUR", "20"))
+        # Seconds to wait for one model call before giving up (SCRUM-41). Without
+        # a limit a stalled call holds the request open indefinitely.
+        self.gemini_timeout_seconds: float = float(
+            os.getenv("GEMINI_TIMEOUT_SECONDS", "45")
+        )
         self.frontend_origin: str = os.getenv(
             "FRONTEND_ORIGIN", "http://localhost:5173"
         )

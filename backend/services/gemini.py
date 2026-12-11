@@ -72,6 +72,11 @@ def get_llm(temperature: float = 0.0) -> ChatGoogleGenerativeAI:
             model=settings.gemini_model,
             google_api_key=settings.google_api_key,
             temperature=temperature,
+            timeout=settings.gemini_timeout_seconds,
+            # The client's own default is 6 internal retries, which would stack
+            # on invoke_with_retry's one retry and hide rate-limit use from
+            # _reserve_call. invoke_with_retry is the only retry.
+            max_retries=0,
         )
     except ValidationError as e:
         raise GeminiError(f"Could not configure the Gemini client: {e}") from e
@@ -90,6 +95,16 @@ def extract_text(message) -> str:
     )
 
 
+def _is_network_error(exc: Exception) -> bool:
+    """A timeout or transport failure from the HTTP layer. Matched by class
+    name along the exception's bases, because the SDK's HTTP library is
+    vendored under a different module name (httpx2)."""
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    return bool(names & {"TimeoutException", "TransportError"}) or isinstance(
+        exc, TimeoutError
+    )
+
+
 def invoke_with_retry(llm: ChatGoogleGenerativeAI, prompt):
     """Retry once on a 5xx. 4xx failures (bad key, quota, model not found)
     aren't retried - a second attempt won't fix those."""
@@ -104,3 +119,14 @@ def invoke_with_retry(llm: ChatGoogleGenerativeAI, prompt):
             raise GeminiError(f"Gemini server error after retry: {e}") from e
         except ChatGoogleGenerativeAIError as e:
             raise GeminiError(f"Gemini call failed: {e}") from e
+        except Exception as e:  # noqa: BLE001 - narrowed to network errors just below
+            if not _is_network_error(e):
+                raise
+            # A timeout or dropped connection: treated like a server error,
+            # retried once, then reported plainly instead of as a 500.
+            if attempt < RETRY_ATTEMPTS:
+                time.sleep(RETRY_WAIT_SECONDS)
+                continue
+            raise GeminiError(
+                "Gemini did not answer in time or could not be reached; try again shortly."
+            ) from e
