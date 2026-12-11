@@ -9,6 +9,9 @@
   "meter_reading_previous": 33369,
   "meter_reading_current": 33550,
   "units_consumed": 181,
+  "consumer_status": null,
+  "reading_type": null,
+  "document_incomplete": false,
   "charges": [
     {
       "name": "Cost of electricity",

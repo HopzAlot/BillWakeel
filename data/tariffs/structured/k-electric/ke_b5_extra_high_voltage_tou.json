@@ -69,7 +69,7 @@
       "name": "Electricity Duty",
       "type": "percentage",
       "rate": 1.5,
-      "basis": "Base energy charges only",
+      "basis": "Variable charges: energy + quarterly adjustment + surcharges",
       "discos": [
         "K-Electric"
       ]
@@ -88,6 +88,7 @@
   "source": {
     "url": "https://ke.com.pk/wp-content/uploads/2026/02/SRO-279I-dated-Feb-12-2026-2.pdf",
     "retrieved_on": "2026-11-25",
+    "notified_on": "2026-02-12",
     "document_name": "SRO 279(I)/2026 dated 12 Feb 2026, Annex-A-1 (XWDISCOs) and Annex-C (K-Electric): rates and fixed charges checked 2026-11-25. Taxes and quarterly adjustments come from other sources, see data/tariffs/raw/sources.md",
     "clause": "Annex-C, B-5 Extra-High Voltage Industrial"
   }

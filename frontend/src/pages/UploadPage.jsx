@@ -1,11 +1,14 @@
 import { useRef, useState } from "react";
 import ExtractionForm from "../components/ExtractionForm";
 import FindingsView from "../components/FindingsView";
+import ComplaintPanel from "../components/ComplaintPanel";
+import LetterPanel from "../components/LetterPanel";
+import PipelineSteps from "../components/PipelineSteps";
 import {
   uploadBill,
   extractBill,
   saveExtraction,
-  getFindings,
+  analyseBillPipeline,
 } from "../services/billApi";
 import { USE_MOCK_FINDINGS } from "../config";
 
@@ -16,6 +19,8 @@ function UploadPage() {
   const [isAnalysing, setIsAnalysing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [findings, setFindings] = useState(null);
+  const [letter, setLetter] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
   const [isLoadingFindings, setIsLoadingFindings] = useState(false);
   const [findingsError, setFindingsError] = useState("");
   const [error, setError] = useState("");
@@ -27,6 +32,8 @@ function UploadPage() {
   function discardFindings() {
     findingsRequest.current += 1;
     setFindings(null);
+    setAnalysis(null);
+    setLetter(null);
     setFindingsError("");
     setIsLoadingFindings(false);
   }
@@ -78,12 +85,16 @@ function UploadPage() {
     setIsLoadingFindings(true);
 
     try {
-      const result = await getFindings(id);
-      if (requestId === findingsRequest.current) setFindings(result);
+      const result = await analyseBillPipeline(id);
+      if (requestId === findingsRequest.current) {
+        setAnalysis(result);
+        // null when the bill could not be checked: the step list says why.
+        setFindings(result.findings);
+      }
     } catch (err) {
       if (requestId === findingsRequest.current) {
         setFindingsError(
-          err.message || "Unable to check this bill against the tariff.",
+          err.message || "Unable to analyse this bill.",
         );
       }
     } finally {
@@ -158,7 +169,22 @@ function UploadPage() {
         <p role="status">Checking your bill against the published tariff...</p>
       )}
       {findingsError && <p role="alert">{findingsError}</p>}
+      {analysis && (
+        <PipelineSteps steps={analysis.steps} anomalies={analysis.anomalies} />
+      )}
       {findings && <FindingsView findings={findings} isDemo={USE_MOCK_FINDINGS} />}
+
+      {/* SCRUM-39: only when there is something to dispute. */}
+      {findings?.findings?.length > 0 && (
+        <LetterPanel billId={billId} findings={findings} onLetterChange={setLetter} />
+      )}
+
+      {/* SCRUM-40: where to file a complaint for this bill's provider. Once a
+          letter is drafted, copy / PDF / mailto use the user's edited text;
+          before that they work on the verified contact block alone. */}
+      {extraction?.provider && (
+        <ComplaintPanel provider={extraction.provider} letter={letter} />
+      )}
     </main>
   );
 }

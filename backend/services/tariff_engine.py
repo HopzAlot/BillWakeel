@@ -44,6 +44,10 @@ TAX_BASES = {
     "Energy charges + fixed charges + applicable electricity adjustments": "subtotal",
     "Energy, fixed charges, adjustments, surcharges and Electricity Duty": "value_of_supply",
     "Energy charges + quarterly adjustment": "energy_and_adjustments",
+    # K-Electric: its tariff page says duty is a percentage "of Variable Charges";
+    # the real bill k-electric_001 prints 13.22 = 1.5% of energy 822.12 + QTA
+    # 25.72 + PHL surcharge 33.54.
+    "Variable charges: energy + quarterly adjustment + surcharges": "variable_charges",
 }
 
 # Provisional: a recalculated total within this many rupees of the billed
@@ -360,6 +364,9 @@ def calculate_bill(
         "fixed_charge": fixed,
         "subtotal": subtotal,
         "energy_and_adjustments": _money(energy + sum(a.amount_pkr for a in adjustments)),
+        "variable_charges": _money(
+            energy + sum(a.amount_pkr for a in adjustments) + surcharges
+        ),
     }
 
     applicable = [

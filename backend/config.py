@@ -25,6 +25,11 @@ class Settings:
         )
         # Free-tier calls per minute for the default model.
         self.gemini_rpm: int = int(os.getenv("GEMINI_RPM", "15"))
+        # Seconds to wait for one model call before giving up (SCRUM-41). Without
+        # a limit a stalled call holds the request open indefinitely.
+        self.gemini_timeout_seconds: float = float(
+            os.getenv("GEMINI_TIMEOUT_SECONDS", "45")
+        )
         self.frontend_origin: str = os.getenv(
             "FRONTEND_ORIGIN", "http://localhost:5173"
         )

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from main import app
 from services.gemini import GeminiError
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Session-Id": "test-session"})
 
 FAKE_JPG = b"\xff\xd8\xff\xe0" + b"0" * 100
 
@@ -143,3 +143,72 @@ def test_findings_does_not_flag_status_dependent_charges_when_status_is_unknown(
     assert data["findings"] == []
     assert any("were not checked" in w for w in data["warnings"])
 
+
+
+# --- E4: values that cannot be recalculated give a clear 422, never a 500 ---
+
+@pytest.mark.parametrize("change, message", [
+    ({"units_consumed": -120}, "net metering"),
+    ({"sanctioned_load_kw": 0}, "must be above 0"),
+    ({"sanctioned_load_kw": -1.5}, "must be above 0"),
+])
+def test_unusable_values_give_a_plain_422(change, message):
+    bill_id = _upload_and_set_extraction({**_KE_A1A_BASE, **change})
+
+    response = client.get(f"/bills/{bill_id}/findings")
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert message in detail
+    assert not detail.startswith("Could not match")
+
+
+def test_zero_units_is_still_checked():
+    # An empty house can use 0 units; that is a valid bill, not an error.
+    bill_id = _upload_and_set_extraction({**_KE_A1A_BASE, "units_consumed": 0})
+
+    assert client.get(f"/bills/{bill_id}/findings").status_code == 200
+
+
+def test_any_other_value_the_engine_refuses_is_a_422_not_a_500(monkeypatch):
+    from models.tariff import TariffCalculationInput
+
+    def _refuse(*args, **kwargs):
+        TariffCalculationInput(disco="K-Electric", tariff_code="A-1(a)",
+                               monthly_units=-1, sanctioned_load_kw=1)
+
+    monkeypatch.setattr("services.bill_to_tariff._calculation_input", _refuse)
+    bill_id = _upload_and_set_extraction(_KE_A1A_BASE)
+
+    response = client.get(f"/bills/{bill_id}/findings")
+
+    assert response.status_code == 422
+    assert "monthly_units" in response.json()["detail"]
+
+
+# ── E9: time-of-use bills are refused with the reason ───────────────────
+@pytest.mark.parametrize(
+    "provider, category, status",
+    [
+        ("K-Electric", "A-1b(03)T", "unprotected"),
+        ("K-Electric", "A-1b(03)T", None),  # no status used to give "no tariff found"
+        ("IESCO", "A-1b(03)T", None),
+    ],
+)
+def test_time_of_use_bill_says_why_it_is_not_checked(provider, category, status):
+    body = {**_KE_A1A_BASE, "provider": provider, "tariff_category": category,
+            "consumer_status": status}
+    bill_id = _upload_and_set_extraction(body)
+
+    response = client.get(f"/bills/{bill_id}/findings")
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "time-of-use" in detail and "peak and off-peak" in detail
+    assert "Could not match" not in detail  # not the wrong-tariff message
+    assert "peak_units" not in detail  # not the engine's internal wording
+
+
+def test_a_non_time_of_use_household_bill_is_still_checked():
+    bill_id = _upload_and_set_extraction(_KE_A1A_BASE)
+    assert client.get(f"/bills/{bill_id}/findings").status_code == 200

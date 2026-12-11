@@ -114,6 +114,10 @@ class TariffSource(BaseModel):
     retrieved_on: date
     document_name: str
     clause: str | None = None
+    # Date the schedule was officially notified (published). A schedule can take
+    # effect before it is notified (SRO 279 took effect 1 Jan 2026, notified
+    # 12 Feb 2026); bills issued in between used the old rates.
+    notified_on: date | None = None
 
 
 class TariffSchedule(BaseModel):

@@ -14,8 +14,9 @@ window or isn't known.
 FCA/FPA (changes monthly, no single rate to record) and the FC/NJ
 surcharges (slab-dependent, published as ranges) still have no engine
 counterpart anywhere. Bill charge lines for those — and compound lines
-like "GST on FPA" — are left unmatched by `_match_component`, so this
-agent correctly produces no finding for them, rather than guessing.
+like "GST on FPA" — match no component in `_group_charge_lines`, so this
+agent produces no finding for them, rather than guessing, and names them
+in a "not checked" warning so the user knows.
 """
 
 from __future__ import annotations
@@ -25,9 +26,9 @@ from pathlib import Path
 from typing import Literal
 
 from config import settings
-from models.bill import BillExtraction
+from models.bill import BillExtraction, ChargeLine
 from models.finding import Finding, FindingsResponse
-from services.charge_names import CHARGE_NAME_ALIASES, normalize_charge_name
+from services.charge_names import charge_component_key, normalize_charge_name
 from services.gemini import GeminiError, extract_text, get_llm, invoke_with_retry
 from services.tariff_engine import BillCalculation
 from services.tariff_retrieval import retrieve
@@ -93,19 +94,46 @@ def _expected_components(calculation: BillCalculation) -> dict[str, tuple[str, f
     return components
 
 
-def _match_component(
-    charge_name: str, components: dict[str, tuple[str, float]]
-) -> tuple[str, float] | None:
-    """Find the engine component a bill charge line is about, if any.
+def _charge_key(charge_name: str) -> str:
+    """The canonical component key a printed charge line is about.
 
-    Returns None for a charge the engine doesn't model yet (FPA, FC/NJ
-    surcharges, "GST on FPA" style compound lines) rather than guessing —
-    there's no deterministic expected amount to compare against.
+    Exact alias match, not substring: "GST" and "GST on FPA" are different
+    charges and must never land on the same key.
     """
-    canonical = CHARGE_NAME_ALIASES.get(normalize_charge_name(charge_name))
-    if canonical is None:
-        canonical = _slug(charge_name)
-    return components.get(canonical)
+    canonical = charge_component_key(charge_name)
+    return canonical if canonical is not None else _slug(charge_name)
+
+
+def _group_charge_lines(
+    charges: list[ChargeLine], components: dict[str, tuple[str, float]]
+) -> tuple[dict[str, list[ChargeLine]], list[str]]:
+    """Group the bill's charge lines by the engine component they belong to.
+
+    A bill can print one component on several lines (two quarterly
+    adjustments, peak and off-peak energy); each line on its own would be
+    compared with the whole expected amount and look wrong even when the
+    sum is right (E3). Returns (key -> lines, in print order) and the names
+    of lines that match no component the engine calculates (FPA, surcharges,
+    summary-only lines such as "Total Electricity Charges"), which are not
+    checked.
+    """
+    groups: dict[str, list[ChargeLine]] = {}
+    not_checked: list[str] = []
+    for charge in charges:
+        key = _charge_key(charge.name)
+        if key in components:
+            groups.setdefault(key, []).append(charge)
+        else:
+            not_checked.append(charge.name)
+    return groups, not_checked
+
+
+def _not_checked_warning(names: list[str]) -> str:
+    unique = list(dict.fromkeys(names))
+    return (
+        "These lines were not checked, because they do not match a charge the "
+        f"app calculates: {', '.join(unique)}."
+    )
 
 
 # Tax and adjustment components -> the one clause row that may be cited.
@@ -217,17 +245,16 @@ def ground_bill(
     """
     components = _expected_components(calculation)
     findings: list[Finding] = []
+    warnings = list(calculation.warnings)
+    groups, not_checked = _group_charge_lines(extraction.charges, components)
 
-    for charge in extraction.charges:
-        match = _match_component(charge.name, components)
-        if match is None:
+    for key, lines in groups.items():
+        if key in unverifiable:
             continue
-
-        display_name, expected_amount = match
-        printed = normalize_charge_name(charge.name)
-        if CHARGE_NAME_ALIASES.get(printed, _slug(charge.name)) in unverifiable:
-            continue
-        difference = _money(charge.amount_pkr - expected_amount)
+        display_name, expected_amount = components[key]
+        charge_name = " + ".join(line.name for line in lines)
+        billed_amount = _money(sum(line.amount_pkr for line in lines))
+        difference = _money(billed_amount - expected_amount)
         if abs(difference) <= TOLERANCE_PKR:
             continue
 
@@ -240,24 +267,29 @@ def ground_bill(
             billing_month=extraction.billing_month,
             **filters,
         )
+        best = results[0] if results else None
         # No verifiable clause: drop, don't show uncited. An exact row match
         # is the verification; without one, similarity has to clear the bar.
-        if not results or (not filters and results[0].score < MIN_CITATION_SIMILARITY):
-            continue
-
-        best = results[0]
         # The tariff file's own link (SRO 279) prints the rate rows, not the
-        # taxes. A tax clause without its own source has nothing to link to.
-        if "row_label" in filters and best.chunk.source_url is None:
+        # taxes, so a tax clause without its own source has nothing to link to.
+        if (
+            best is None
+            or (not filters and best.score < MIN_CITATION_SIMILARITY)
+            or ("row_label" in filters and best.chunk.source_url is None)
+        ):
+            warnings.append(
+                f"{charge_name} differs from our calculation, but we could not "
+                "tie it to a published clause, so it is not shown as a finding."
+            )
             continue
         explanation = _phrase_finding(
-            charge.name, charge.amount_pkr, expected_amount, difference, best.chunk.text
+            charge_name, billed_amount, expected_amount, difference, best.chunk.text
         )
 
         findings.append(
             Finding(
-                charge_name=charge.name,
-                billed_amount_pkr=charge.amount_pkr,
+                charge_name=charge_name,
+                billed_amount_pkr=billed_amount,
                 expected_amount_pkr=expected_amount,
                 difference_pkr=difference,
                 clause_id=best.chunk.clause_id,
@@ -268,10 +300,13 @@ def ground_bill(
             )
         )
 
+    if not_checked:
+        warnings.append(_not_checked_warning(not_checked))
+
     return FindingsResponse(
         bill_id=bill_id,
         findings=findings,
         recalculated_total_pkr=calculation.total_pkr,
-        warnings=calculation.warnings,
+        warnings=warnings,
         model=settings.gemini_model,
     )

@@ -9,6 +9,9 @@
   "meter_reading_previous": 25882,
   "meter_reading_current": 26033,
   "units_consumed": 151,
+  "consumer_status": "unprotected",
+  "reading_type": null,
+  "document_incomplete": false,
   "charges": [
     {
       "name": "Total Electricity Charges",
