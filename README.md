@@ -8,22 +8,29 @@ Course project for **EC-360 Software Engineering (CEP)**, NUST CEME, Fall 2026. 
 
 ## What it does
 
-1. **Upload** a utility bill (photo or PDF).
-2. **Extraction Agent** reads it into structured data. You can correct any field.
-3. **Tariff-Grounding Agent** recalculates the bill in code from NEPRA/OGRA tariff data and retrieves the exact clause for any difference.
-4. **Anomaly Agent** compares against your bill history.
-5. **Dispute-Letter Agent** drafts a letter that cites only verified findings, in a tone you choose (Polite, Firm, "No More Mr. Nice Guy").
+1. **Upload** a utility bill (photo or PDF). Your browser keeps a random session id, so you only ever see your own bills.
+2. **Extraction Agent** reads it into structured data. You review the values and can correct any field.
+3. **Pipeline** (`POST /bills/{id}/analyse`) then runs four steps and reports each one's state (`ok`, `skipped` with a reason, or `failed`):
+   extraction (only if the bill has not been read), **Tariff-Grounding Agent**, independent **guardrails**, and the **Anomaly Agent**.
+   - Grounding recalculates the bill in code from the published tariff and retrieves the exact clause for any difference.
+   - The guardrails re-check every citation (the clause exists, the quoted text matches, it is in force for the bill's month) and drop anything that does not hold up.
+   - The Anomaly Agent compares the bill with your earlier bills (usage spike, amount spike, estimated reading).
+4. **Dispute-Letter Agent** (`POST /bills/{id}/letter`) drafts a letter from the verified findings only, in a tone you choose (Polite, Firm, "No More Mr. Nice Guy"). You can edit it. Code writes every fact and figure; the model writes only the connecting sentences.
+5. **Where to complain**: a verified contact for the provider, with the page it came from, and copy, print-to-PDF and e-mail actions. The app never sends anything itself.
+6. **History**: your past bills, their findings and warnings.
+
+When a bill cannot be checked, the app says why and does not report a clean result. Examples: an unsupported company or a gas bill, a bill older than the tariff data on file, a bill issued before its tariff was officially published, a cropped bill, and a time-of-use bill.
 
 Design rules: arithmetic is done in deterministic Python, never by the LLM; a finding without a verifiable cited clause is dropped; letters are never auto-submitted.
 
-**Scope:** electricity (NEPRA-regulated DISCOs, phased rollout), gas (SNGPL, SSGC), water as a single-city pilot.
+**Scope:** electricity for K-Electric, IESCO and LESCO. Gas, water and the other distribution companies were dropped from scope on 2026-12-11: such a bill is read but not checked, and the app says so.
 
 ## Tech stack
 
 - Backend: FastAPI (Python)
 - Frontend: React with Vite
 - AI: Google Gemini via LangChain (`langchain-google-genai`)
-- Storage: SQLite with SQLAlchemy, vector store for tariff clauses
+- Storage: SQLite with SQLAlchemy. Tariff clauses are retrieved with local sentence-transformers embeddings (no vector database).
 
 ## Repository layout
 backend/
@@ -59,7 +66,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --reload   # adjust the module path to match the code
+uvicorn main:app --reload
 ```
 Health check: http://localhost:8000/health
 
@@ -87,6 +94,7 @@ session is a `404`, so one browser never sees another's bills.
 | `POST` | `/bills/{bill_id}/extract` | Run Extraction Agent | `200` | `404`, `502`, `422` |
 | `PUT` | `/bills/{bill_id}/extraction` | Save corrected values | `200` | `404`, `422` |
 | `GET` | `/bills/{bill_id}/findings` | Recalculate and return cited findings (saved with the bill) | `200` | `404`, `422` |
+| `POST` | `/bills/{bill_id}/letter` | Draft a dispute letter from the verified findings; body `{"tone": "polite" \| "firm" \| "blunt"}` | `200` | `404`, `409` nothing verified to dispute, `422` bill cannot be checked |
 | `POST` | `/bills/{bill_id}/analyse` | Run extraction (if missing), tariff check, citation check and anomaly check in one call; returns each step's state | `200` | `404`, `409` already running, `429`/`502`/`422` extraction failed |
 | `GET` | `/history` | The session's bills, newest first (`?utility=` to filter) | `200` | — |
 | `GET` | `/history/{bill_id}` | One bill's saved extraction, findings and warnings | `200` | `404` not in session or not extracted |
@@ -116,7 +124,16 @@ curl -X POST http://localhost:8000/bills/<bill_id>/extract
 curl -X PUT http://localhost:8000/bills/<bill_id>/extraction \
   -H "Content-Type: application/json" \
   -d '{"utility":"electricity","provider":"K-Electric","units_consumed":310,"charges":[],"low_confidence_fields":[]}'
+
+# Run the whole pipeline once and get each step's state
+curl -X POST http://localhost:8000/bills/<bill_id>/analyse
+
+# Draft a dispute letter (409 when there is nothing verified to dispute)
+curl -X POST http://localhost:8000/bills/<bill_id>/letter \
+  -H "Content-Type: application/json" -d '{"tone":"firm"}'
 ```
+
+Add `-H "X-Session-Id: <your-session-id>"` to every `/bills` and `/history` call: without it the request is refused or sees nothing.
 
 
 **Verify the Gemini connection**
@@ -142,6 +159,24 @@ Each agent's instructions to Gemini live as a versioned file under
 is never edited; a change ships as a new version file plus a row in
 `prompts/CHANGELOG.md`. Full convention: [CONTRIBUTING.md](CONTRIBUTING.md#6-prompts-and-engineering-decisions).
 
+## Known limits
+
+- Electricity only, and only K-Electric, IESCO and LESCO. A bill from another company is read but not checked.
+- Time-of-use and net-metering bills are not checked (the app does not read peak and off-peak units).
+- Household bills are only checked in full when the bill prints the consumer status (Lifeline, Protected, Unprotected) and it is read. Without it the charges that depend on it are skipped and the recalculated total is an estimate.
+- A bill that prints only summary totals has no charge the app can compare, so "no discrepancies" there means nothing was compared. The result page lists what was not checked.
+- Values are read by a language model, so review them before relying on a result. A difference is only reported when the app can cite the tariff clause for it.
+- Tariff data comes from SRO 279(I)/2026 and the later notifications listed in `data/tariffs/raw/sources.md`.
+
+## Documentation
+
+- `docs/decisions.md`: every design decision, with what was rejected and what is not done.
+- `docs/eval/`: dated results of the extraction, pipeline and grounding evaluations.
+- `prompts/CHANGELOG.md`: every prompt version and which are final.
+- `data/samples/README.md`: the real sample bills, how they were anonymised and labelled.
+- `data/tariffs/raw/sources.md`: where every tariff document came from.
+- `docs/BillWakeel_Roadmap.md`: plan, sprints and scope changes.
+
 ## Project management
 
 - Jira board: https://software-ka-project.atlassian.net/jira/software/projects/SCRUM/boards/1
@@ -154,8 +189,8 @@ is never edited; a change ships as a new version file plus a row in
 |---|---|
 | 1 | 12 Oct – 23 Oct 2026 |
 | 2 | 26 Oct – 6 Nov 2026 |
-| 3 | 9 Nov – 20 Nov 2026 |
-| 4 | 23 Nov – 4 Dec 2026 |
+| 3 | 5 Dec – 8 Dec 2026 |
+| 4 | Hardening, evaluation, deployment, demo: see `docs/BillWakeel_Roadmap.md` |
 
 **Backend setup (Windows PowerShell)**
 
