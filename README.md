@@ -16,7 +16,7 @@ Course project for **EC-360 Software Engineering (CEP)**, NUST CEME, Fall 2026. 
 
 Design rules: arithmetic is done in deterministic Python, never by the LLM; a finding without a verifiable cited clause is dropped; letters are never auto-submitted.
 
-**Scope:** electricity (NEPRA-regulated DISCOs, phased rollout), gas (SNGPL, SSGC), water as a single-city pilot.
+**Scope:** electricity (NEPRA-regulated DISCOs, phased rollout). Gas and water were dropped from scope on 2026-12-11: a gas bill is read but not checked, and the app says so.
 
 ## Tech stack
 

@@ -405,16 +405,19 @@ def build_report(args, seeded_rows, seeded_findings, golden):
         lines += [f"- {g['name']}: extraction failed: {g['extraction_error']}" for g in errored]
         lines.append("")
     lines += [
-        f"Checked against a tariff: {len(checked_real)} of {len(golden)} real bills (labelled values). The rest are skipped with a reason, below.",
+        f"Ran through the tariff check: {len(checked_real)} of {len(golden)} real bills (labelled values); the rest are skipped with a reason, below. "
+        "\"Charges compared\" is how many of the bill's printed lines matched a charge the app calculates: a bill that prints only summary totals "
+        "runs through the check but has nothing to compare, so \"no findings\" on it means nothing was compared, not that the bill is right.",
         "",
-        "| Bill | Result | Findings (labelled values) | Findings (model-read values) |",
-        "|---|---|---|---|",
+        "| Bill | Result | Charges compared | Findings (labelled values) | Findings (model-read values) |",
+        "|---|---|---|---|---|",
     ]
     for g in golden:
         result = g["status"] if g["status"] == "ok" else f"{g['status']}: {g['detail']}"
         ef = "not run" if g.get("extracted_findings") is None else (", ".join(f"{n} ({c})" for n, _, _, c in g["extracted_findings"]) or "none")
         tf = ", ".join(f"{n} ({c})" for n, _, _, c in g["findings"]) or "none"
-        lines.append(f"| {g['name']} | {str(result)[:120].replace('|', '/')} | {tf} | {ef} |")
+        compared = "-" if g["status"] != "ok" else f"{sum(1 for c in g['_truth'].charges if charge_component_key(c.name))} of {len(g['_truth'].charges)}"
+        lines.append(f"| {g['name']} | {str(result)[:120].replace('|', '/')} | {compared} | {tf} | {ef} |")
     if spurious:
         lines += ["", "### Findings caused only by how the model read the bill", ""]
         lines += [f"- {n}: {c} billed {b}, expected {e} ({cl})" for n, c, b, e, cl in spurious]

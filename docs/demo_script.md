@@ -23,7 +23,7 @@ from our server as soon as it has been read." Show the form: "The AI reads the v
 *Unprotected* (the hint under it explains why it matters). Press *Save corrected details*.
 - The four steps appear: read, checked against the tariff, citations verified, compared with earlier bills.
 - Result: **no discrepancies**, with an honest list of what was *not* checked (surcharges taken from the bill, lines the app does not calculate).
-- Point out: energy, duty and GST were recalculated from the SRO 279 tariff and match the printed amounts. The same is true of the other two real IESCO bills.
+- Point out: energy, duty and GST were recalculated from the SRO 279 tariff and match the printed amounts. The same is true of the other real IESCO bill that itemises its charges (`iesco_001`).
 
 **3. The same bill with one error (90 s).** Scroll to the charges, add Rs. 500 to **GST**, press *Save corrected details* again.
 - A finding appears: the billed amount, the expected amount, the difference, and the **quoted clause with its source link**.
@@ -51,10 +51,11 @@ from our server as soon as it has been read." Show the form: "The AI reads the v
 
 ## Questions you should be ready for (honest answers)
 
-- **How many real bills did you check?** 15 real bills are in the golden set. 3 (the IESCO ones) can be checked against a tariff with the information printed on them; the
+- **How many real bills did you check?** 16 real bills are in the golden set. Only 2 of them (`iesco_001`, `iesco_002`) print itemised charges the app can compare, and both match the tariff
+  once the consumer status is set. Two more (`iesco_003`, `lesco_003`) run through the check but print only summary totals, so nothing is compared on them. The
   rest are skipped with a reason (unsupported company or gas, older than our tariff data, issued before the tariff was notified, cropped, time-of-use). See `docs/eval/2026-12-11-full-eval.md`.
 - **How accurate is it?** On the synthetic seeded set: precision 100%, recall 100% (72 of 72), every citation valid, no uncited finding, no finding on any clean bill. Extraction field
-  accuracy on the 15 real bills: 96.4%. The seeded set is synthetic (its clean values come from our own engine); the real-bill evidence is the 3 IESCO bills matching exactly.
+  accuracy on the 16 real bills: 95.4%. The seeded set is synthetic (its clean values come from our own engine); the real-bill evidence is the 2 itemised IESCO bills matching exactly. Say plainly that this is thin.
 - **Does it store my personal details?** The prompt tells the model to leave out names and account numbers, but that is the model following an instruction, so we do not claim none are
   ever stored. The photo is deleted after reading; the numbers read are saved in the user's own history and can be deleted at any time.
 - **Why not use the model to decide if a charge is wrong?** Because it can be wrong or be talked into things; code does the arithmetic and a separate check verifies the citation.

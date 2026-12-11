@@ -658,8 +658,8 @@ a seeded GST error and its dispute letter in two tones, the bills the app refuse
 discovered on the day. Two rehearsals on 2026-12-11 each passed all 11 checks. The "seeded demo account" is `scripts/seed_demo.py`: six months of history, sent through the normal API, built
 from a real IESCO bill with the month, units and amount changed so the chart has a trend; it is synthetic and the script says so. To make a seeded error possible in the live UI the correction
 form gained a consumer-status selector (it is only ever filled from the bill; the hint says to set it only if the bill prints it), because without it charges that depend on the status are never checked
-and no finding can appear. While preparing the demo we checked the three real IESCO bills with the status set to unprotected: all three come back with no findings, so energy, duty and GST match the printed
-amounts; with the wrong status (protected) the same bill produces findings, which is why the hint matters. Recordings are not committed (6 to 9 MB each) and Playwright is not a project dependency: the
+and no finding can appear. While preparing the demo we checked the real IESCO bills with the status set to unprotected: all three come back with no findings, but only two of them (iesco_001, iesco_002) print itemised
+charges, so only on those two do energy, duty and GST match the printed amounts (iesco_003 prints summary totals only, so nothing is compared; corrected 2026-12-11, see the lesco_003 entry); with the wrong status (protected) the same bill produces findings, which is why the hint matters. Recordings are not committed (6 to 9 MB each) and Playwright is not a project dependency: the
 script's header says how to install it outside the repository. Not done: the rehearsal on a deployed copy (nothing is deployed), and re-recording after the final merge so the video shows the last screens.
 
 ## 2026-12-11: A page that is not the front of a bill gets its own message (SCRUM-46, found with a new LESCO bill)
@@ -671,4 +671,19 @@ the app warned that the lines do not reconcile with the printed total; the recal
 as a finding, because there is no cited clause to put against it. The back page (an advertisement, time-of-use hours and instructions) was read as utility "unknown", incomplete, and skipped, but the message said "Only
 electricity bills can currently be checked", which is wrong for a page of an electricity bill. When the reader finds no bill on the page the pipeline now says "This does not look like the side of a bill that
 shows the charges ... Please upload the front of the bill" (a flat, well-lit photo or the PDF), and shows no findings.
+
+## 2026-12-11: lesco_003 added as a sample, and what "checked" means for a real bill (SCRUM-43)
+`data/samples/lesco_003` is a real LESCO bill for November 2026 (household A-1(a), protected, 2 kW, zero units, Rs. 679), supplied by the team with the customer's personal details visible. The image was
+redacted before it entered the repository: reference number, transformer, consumer ID, feeder, sub-division, name and address, meter number, all three QR codes, the barcode and its text, the bill number, the IDs in the bank
+strip and the meter reader's photo (with the reader's name and GPS line) are covered by opaque boxes, the photo was re-saved as a new JPEG with no metadata, and it keeps its original sideways orientation as a real-world case. The
+unredacted zip stays outside the repository. The hand-labelled values follow the README rules (summary lines labelled as the charges, 572.41 + 106.59 = 679). The model reads the redacted image correctly on all 15 scored fields. Looking at the full
+set with the new sample showed that "ran through the tariff check" overstates the evidence: 4 of 16 real bills run through it, but a bill that prints only summary totals (iesco_003 and lesco_003) has no charge the app can compare, so "no
+findings" there means nothing was compared. Only iesco_001 and iesco_002 have charges compared (5 of 9 printed lines each), and both match once the consumer status is set. The evaluation report now has a "Charges compared" column and says this in words.
+lesco_003 is also the clearest unexplained-gap case: the engine's Rs. 472 (fixed charge 400 plus GST 72) matches the 472 the bill's own history prints for earlier zero-unit months, but this month's bill is Rs. 679, and the bill does not print what makes up the
+extra Rs. 207, so the app reports the gap and makes no claim about it.
+
+## 2026-12-11: Gas and water are out of scope (SCRUM-35, SCRUM-50)
+The team decided on 2026-12-11 not to build gas support (SCRUM-35) or the water pilot (SCRUM-50). Gas bills (SNGPL, SSGC) are still read by the extraction agent, and a gas bill is skipped with "Only electricity bills can currently be checked";
+the four SNGPL samples stay in the golden set as the "unsupported utility" case, and the complaint contacts for SNGPL and SSGC stay (they help a user whose bill we cannot check). No tariff data, engine support or screens are planned for either
+utility. Water has no sample bill. This is a scope decision, not a failure of the stories: both Jira issues carry a comment saying so and are not part of Sprint 4.
 
