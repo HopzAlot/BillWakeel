@@ -30,6 +30,11 @@ class Settings:
         # KEEP_UPLOADS=1 keeps images (developers, evaluation runs).
         self.keep_uploads: bool = os.getenv("KEEP_UPLOADS", "").lower() in {"1", "true", "yes"}
         self.upload_retention_minutes: int = int(os.getenv("UPLOAD_RETENTION_MINUTES", "120"))
+        # Seconds to wait for one model call before giving up (SCRUM-41). Without
+        # a limit a stalled call holds the request open indefinitely.
+        self.gemini_timeout_seconds: float = float(
+            os.getenv("GEMINI_TIMEOUT_SECONDS", "45")
+        )
         self.frontend_origin: str = os.getenv(
             "FRONTEND_ORIGIN", "http://localhost:5173"
         )

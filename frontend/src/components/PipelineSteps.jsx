@@ -15,6 +15,13 @@ const STATUS_LABELS = {
   failed: "Failed",
 };
 
+// Extraction is "skipped" when the bill was already read, which is a good
+// thing, not a step that did not happen: "Not run" read like a problem.
+function statusLabel(step) {
+  if (step.name === "extraction" && step.status === "skipped") return "Already done";
+  return STATUS_LABELS[step.status] || step.status;
+}
+
 const ANOMALY_LABELS = {
   consumption_spike: "Unusual electricity use",
   amount_spike: "Unusual bill amount",
@@ -31,10 +38,10 @@ export default function PipelineSteps({ steps = [], anomalies = [] }) {
           <h2>What was checked</h2>
           <ol>
             {steps.map((step) => (
-              <li key={step.name} className={`pipeline-step pipeline-step-${step.status}`}>
+              <li key={step.name} className={`pipeline-step pipeline-step-${step.name === "extraction" && step.status === "skipped" ? "ok" : step.status}`}>
                 <strong>{STEP_LABELS[step.name] || step.name}</strong>
                 {": "}
-                <span>{STATUS_LABELS[step.status] || step.status}</span>
+                <span>{statusLabel(step)}</span>
                 {step.detail && <p>{step.detail}</p>}
               </li>
             ))}
