@@ -514,6 +514,17 @@ findings; the rest are skipped with a stated reason. "Completes" measures that a
 the extraction or findings are right. Known gap: `k-electric_001` is skipped (K-Electric code `A1-R` is not
 mapped until E7 merges, and once it is, E2's SRO 279 timing gives a false GST finding).
 
+## 2026-12-11: Model calls have a timeout, and invoke_with_retry is the only retry (SCRUM-41)
+The pipeline entry said a timeout on the model call was not done. A real call with a 0.05 s limit showed two more problems: the
+client's own default is 6 internal retries (stacked on `invoke_with_retry`'s one, hiding calls from the per-minute counter), and a
+timeout raises the HTTP library's `ConnectTimeout`, which `invoke_with_retry` did not catch, so it would have reached the user
+as a 500. `get_llm` now sets `timeout` from `GEMINI_TIMEOUT_SECONDS` (default 45 s) and `max_retries=0`, so `invoke_with_retry`
+is the single retry. It treats a timeout or dropped connection like a server error: one retry after 2 s, then a plain `GeminiError`
+("Gemini did not answer in time or could not be reached; try again shortly."), which the endpoints already turn into 502 (extraction)
+or a step reason, and the letter and grounding agents fall back to their fixed wording. Network errors are recognised by class name
+along the exception's bases because the SDK's HTTP library is vendored as `httpx2`; any other exception still propagates. Checked
+against the real model: a 0.05 s timeout gave the plain error after 2.4 s, and a normal call still succeeds.
+
 ## 2026-12-11: A bill issued before its tariff was notified is not checked (SCRUM-44, edge case E2, done with E7)
 Guardrails already reject a bill whose month is before the earliest tariff coverage on file (lesco_001, July
 2024). That does not cover a bill inside the coverage window but issued before the tariff was officially
