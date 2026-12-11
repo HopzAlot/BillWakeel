@@ -55,7 +55,7 @@ from our server as soon as it has been read." Show the form: "The AI reads the v
   once the consumer status is set. Two more (`iesco_003`, `lesco_003`) run through the check but print only summary totals, so nothing is compared on them. The
   rest are skipped with a reason (unsupported company or gas, older than our tariff data, issued before the tariff was notified, cropped, time-of-use). See `docs/eval/2026-12-11-full-eval.md`.
 - **How accurate is it?** On the synthetic seeded set: precision 100%, recall 100% (72 of 72), every citation valid, no uncited finding, no finding on any clean bill. Extraction field
-  accuracy on the 16 real bills: 95.4%. The seeded set is synthetic (its clean values come from our own engine); the real-bill evidence is the 2 itemised IESCO bills matching exactly. Say plainly that this is thin.
+  accuracy on the 16 real bills: 97.1%. The seeded set is synthetic (its clean values come from our own engine); the real-bill evidence is the 2 itemised IESCO bills matching exactly. Say plainly that this is thin.
 - **Does it store my personal details?** The prompt tells the model to leave out names and account numbers, but that is the model following an instruction, so we do not claim none are
   ever stored. The photo is deleted after reading; the numbers read are saved in the user's own history and can be deleted at any time.
 - **Why not use the model to decide if a charge is wrong?** Because it can be wrong or be talked into things; code does the arithmetic and a separate check verifies the citation.
