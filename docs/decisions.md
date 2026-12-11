@@ -651,3 +651,14 @@ choice, edit, changing tone keeps the edits, redraft asks first and Cancel keeps
 file name: all passed. Not done: an automated browser test in the repository (it needs a browser dependency the team has not agreed to), dark/light theming (the app is dark only
 by design), and the water and gas screens.
 
+## 2026-12-11: A scripted, rehearsed demo with a seeded account and a recording (SCRUM-49)
+The demo is written down in `docs/demo_script.md` (story, timings, what to say, a table of what to do when something fails, and honest answers to the questions we expect), and
+it is also a program: `docs/demo/record_demo.mjs` plays the same steps in a real browser, records a video and checks each step (it reads three real bills with the model, shows a clean bill, a bill with
+a seeded GST error and its dispute letter in two tones, the bills the app refuses with their reasons, and the history chart), so a rehearsal that breaks is visible instead of
+discovered on the day. Two rehearsals on 2026-12-11 each passed all 11 checks. The "seeded demo account" is `scripts/seed_demo.py`: six months of history, sent through the normal API, built
+from a real IESCO bill with the month, units and amount changed so the chart has a trend; it is synthetic and the script says so. To make a seeded error possible in the live UI the correction
+form gained a consumer-status selector (it is only ever filled from the bill; the hint says to set it only if the bill prints it), because without it charges that depend on the status are never checked
+and no finding can appear. While preparing the demo we checked the three real IESCO bills with the status set to unprotected: all three come back with no findings, so energy, duty and GST match the printed
+amounts; with the wrong status (protected) the same bill produces findings, which is why the hint matters. Recordings are not committed (6 to 9 MB each) and Playwright is not a project dependency: the
+script's header says how to install it outside the repository. Not done: the rehearsal on a deployed copy (nothing is deployed), and re-recording after the final merge so the video shows the last screens.
+
