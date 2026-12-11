@@ -318,3 +318,16 @@ def test_a_wrong_k_electric_quarterly_adjustment_is_reported():
     r = analyse(saved_bill(seeded))
     found = {f["charge_name"] for f in r.json()["findings"]["findings"]}
     assert "Uniform Quarterly Adjustment" in found
+
+
+def test_a_page_that_is_not_the_front_of_a_bill_says_what_to_upload():
+    # The reader returns utility "unknown" and an incomplete document for the back
+    # page of a bill (an advertisement and instructions): it must not be told
+    # "only electricity bills can be checked".
+    r = analyse(saved_bill({"utility": "unknown", "document_incomplete": True, "charges": [],
+                            "notes": "The image only shows the reverse side of an electricity bill."}))
+    detail = steps(r)["grounding"]["detail"]
+    assert steps(r)["grounding"]["status"] == "skipped"
+    assert "front of the bill" in detail and "Only electricity" not in detail
+    assert r.json()["findings"] is None
+

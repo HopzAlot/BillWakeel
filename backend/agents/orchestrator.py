@@ -133,6 +133,19 @@ def _grounding_step(
         except BillValueError as exc:
             return None, PipelineStep(name="grounding", status="skipped", detail=str(exc))
 
+    if extraction.utility == "unknown":
+        # The reader found no bill on the page (a back page, a notice, a photo of
+        # something else). "Only electricity bills can be checked" would be wrong
+        # here, and the user needs to know what to do next.
+        return None, PipelineStep(
+            name="grounding",
+            status="skipped",
+            detail=(
+                "This does not look like the side of a bill that shows the charges, so it was "
+                "not checked. Please upload the front of the bill: a flat, well-lit photo or the PDF."
+            ),
+        )
+
     can_check, reasons, check_warnings = check_bill(extraction)
     if not can_check:
         # A gas bill has no electricity company or sanctioned load, so the

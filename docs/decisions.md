@@ -662,3 +662,13 @@ and no finding can appear. While preparing the demo we checked the three real IE
 amounts; with the wrong status (protected) the same bill produces findings, which is why the hint matters. Recordings are not committed (6 to 9 MB each) and Playwright is not a project dependency: the
 script's header says how to install it outside the repository. Not done: the rehearsal on a deployed copy (nothing is deployed), and re-recording after the final merge so the video shows the last screens.
 
+## 2026-12-11: A page that is not the front of a bill gets its own message (SCRUM-46, found with a new LESCO bill)
+A real LESCO bill photographed front and back (November 2026, with the customer's personal details visible, so the images were not added to the repository) showed two things. The front
+read correctly (every printed value matched, the status "protected" was read, and none of the personal details appeared in any extracted field) and the app said what it could not check:
+the bill prints only three summary lines (Total Electricity Charges 572.41, Taxes 106.59, Current Bill 679), none of which is a charge the app calculates, so they were listed as not checked and
+the app warned that the lines do not reconcile with the printed total; the recalculated total for a 2 kW protected household with zero units is Rs. 472 (fixed charge 400 plus GST 72, which equals the
+472 the bill's own history table prints for earlier zero-unit months), while this month's bill is Rs. 679, a gap of Rs. 207 that the printed lines do not explain. That is reported as an unexplained gap, not
+as a finding, because there is no cited clause to put against it. The back page (an advertisement, time-of-use hours and instructions) was read as utility "unknown", incomplete, and skipped, but the message said "Only
+electricity bills can currently be checked", which is wrong for a page of an electricity bill. When the reader finds no bill on the page the pipeline now says "This does not look like the side of a bill that
+shows the charges ... Please upload the front of the bill" (a flat, well-lit photo or the PDF), and shows no findings.
+
