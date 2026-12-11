@@ -249,8 +249,14 @@ a {
 }
 
 @media (max-width: 600px) {
+  /* Keep the three figures side by side: stacked, a list of bills is very long. */
   .history-row-meta {
-    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+
+  .history-row-meta dd {
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
 }
 
@@ -902,20 +908,81 @@ a {
 }
 
 /* SCRUM-39: letter panel */
-.letter-panel textarea {
-  display: block;
-  width: 100%;
-  margin: 0.5rem 0;
-  font: inherit;
+.letter-panel {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.letter-panel h2 {
+  margin: 0;
+}
+
+.letter-panel fieldset {
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.letter-panel legend {
+  padding: 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .letter-tone {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  color: var(--ivory);
+  cursor: pointer;
+}
+
+.letter-tone input {
+  accent-color: var(--sage);
+  width: 18px;
+  height: 18px;
+}
+
+.letter-panel > button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+}
+
+.letter-panel label[for="letter-text"] {
   display: block;
-  margin: 0.25rem 0;
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.letter-panel textarea {
+  display: block;
+  width: 100%;
+  min-height: 22rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ivory);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.letter-panel textarea:focus-visible {
+  outline: 2px solid var(--sage);
+  outline-offset: 2px;
 }
 
 .letter-disclaimer {
-  font-size: 0.9rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 /* SCRUM-41: pipeline step list and anomaly flags */
@@ -962,4 +1029,146 @@ a {
 body.demo-redacted [data-private] {
   filter: blur(6px);
   user-select: none;
+}
+
+/* SCRUM-46: history chart, loading and error states */
+.history-chart {
+  width: 100%;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.history-chart h2 {
+  margin: 0 0 var(--space-1);
+}
+
+.history-chart-measure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.history-chart-measure button {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ivory);
+  font: inherit;
+  cursor: pointer;
+}
+
+.history-chart-measure button.is-active {
+  background: var(--sage);
+  border-color: var(--sage);
+  color: var(--on-sage);
+}
+
+.history-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-bar {
+  fill: var(--sage);
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+
+.chart-value {
+  fill: var(--ivory);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+
+.history-chart-note,
+.history-chart-empty,
+.history-loading {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+div.history-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+div.history-error button {
+  min-height: 44px;
+}
+
+@media (max-width: 600px) {
+  .chart-axis,
+  .chart-value {
+    font-size: 13px;
+  }
+}
+
+/* Secondary buttons share one look: History actions and the demo toggle. */
+.history-delete,
+.history-delete-all,
+.demo-toggle {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ivory);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color var(--duration) ease, background-color var(--duration) ease;
+}
+
+.history-delete,
+.history-toggle {
+  margin-top: var(--space-2);
+  min-height: 44px;
+}
+
+.history-delete:hover:not(:disabled),
+.history-delete-all:hover:not(:disabled),
+.demo-toggle:hover {
+  border-color: var(--sage);
+  background: var(--surface-raised);
+}
+
+.history-delete:disabled,
+.history-delete-all:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.demo-toggle[aria-pressed="true"] {
+  border-color: var(--sage);
+  color: var(--sage-strong);
+}
+
+@media (max-width: 600px) {
+  .demo-toggle {
+    margin-left: 0;
+    margin-top: var(--space-1);
+  }
+}
+
+.letter-panel p {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }

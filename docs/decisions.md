@@ -635,3 +635,19 @@ limitation, recorded as an expected failure: extraction prompt v2 does not make 
 that bill when its tariff code and load are empty, but the flag is not reliable; fixing it needs a new prompt version (v3) with its own evaluation, which was not started because the
 versions are now tagged final.
 
+## 2026-12-11: UI polish: a history chart, shared states, and a real-browser check (SCRUM-46)
+The History page now shows a bar chart of the session's bills by billing month, switchable between units used and the amount payable by the due date.
+It is plain SVG (no chart library, nothing added to the bundle), is drawn at the width it is shown at so its text stays readable on a phone, uses two-line
+month labels so they do not overlap, and has an accessible text summary. A bill with no billing month, or with no value for the chosen measure, is left out
+and the chart says how many were left out, rather than implying data the bill did not have; with fewer than two usable bills it shows an empty-state message
+instead of a one-bar chart. Loading and error states: the History page says "Loading your bills" and, when the server cannot be reached, shows a plain
+message with a "Try again" button; a fetch that fails before any response (server down, no connection) used to surface as the browser's "Failed to fetch" and now
+reads "Could not reach the BillWakeel server. Check your connection and try again in a moment." (one `apiFetch` wrapper shared by every API call). Responsive:
+secondary buttons (Delete, Demo mode) now share one themed style with 44 px touch targets instead of browser-default grey, the three figures of a bill stay side by
+side on a phone instead of stacking, and the letter panel was restyled (dark text box, readable radio group, a button that no longer crowds the label). Checked in a real
+browser (Playwright with Chromium, installed outside the repository, not added as a dependency) at 390 px and 1280 px: no sideways overflow on Home, Upload or History, and no
+console errors. The same browser ran the whole flow against the real backend with only the model-reading call stubbed: upload, save, the four steps, the letter panel (tone
+choice, edit, changing tone keeps the edits, redraft asks first and Cancel keeps them), history, delete, the unreachable-server message and recovery, and demo mode blurring the
+file name: all passed. Not done: an automated browser test in the repository (it needs a browser dependency the team has not agreed to), dark/light theming (the app is dark only
+by design), and the water and gas screens.
+
