@@ -98,6 +98,30 @@ def delete_bill(db: Session, bill_id: str, session_id: str) -> bool:
     return True
 
 
+def clear_file_path(db: Session, bill_id: str, session_id: str) -> None:
+    """Record that the stored image has been deleted (empty path = none kept)."""
+    bill = get_bill(db, bill_id, session_id)
+    if bill is not None and bill.file_path:
+        bill.file_path = ""
+        db.commit()
+
+
+def delete_all_for_session(db: Session, session_id: str) -> tuple[int, list[str]]:
+    """Delete every bill (and its findings) of one session.
+
+    Returns (number of bills deleted, stored image paths) so the caller can
+    delete the files too. A blank session id deletes nothing.
+    """
+    if not session_id:
+        return 0, []
+    bills = db.query(Bill).filter(Bill.session_id == session_id).all()
+    paths = [bill.file_path for bill in bills if bill.file_path]
+    for bill in bills:
+        db.delete(bill)
+    db.commit()
+    return len(bills), paths
+
+
 def list_bills_for_session(
     db: Session,
     session_id: str,

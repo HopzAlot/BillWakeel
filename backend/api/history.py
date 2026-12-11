@@ -15,12 +15,19 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from crud.bills import findings_counts, get_bill, list_bills_for_session
+from crud.bills import (
+    delete_all_for_session,
+    delete_bill,
+    findings_counts,
+    get_bill,
+    list_bills_for_session,
+)
 from crud.findings import get_findings
 from db import get_db
 from models.bill import BillExtraction
 from models.finding import Finding
 from models.history import BillSummary, HistoryBill
+from services.upload_store import delete_upload_file
 
 router = APIRouter(prefix="/history", tags=["history"])
 
@@ -120,3 +127,52 @@ async def get_history_bill(
         ],
         warnings=warnings,
     )
+
+
+def _require_session(request: Request) -> str:
+    session_id = _session_id(request)
+    if not session_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing X-Session-Id header.",
+        )
+    return session_id
+
+
+@router.delete(
+    "/{bill_id}",
+    summary="Delete one bill and everything saved about it",
+)
+async def delete_history_bill(
+    request: Request,
+    bill_id: str,
+    db: Session = Depends(get_db),
+):
+    """Delete the bill, its saved extraction, findings and warnings, and any
+    stored image (SCRUM-48). A bill in another session is a 404."""
+    session_id = _require_session(request)
+    bill = get_bill(db, bill_id, session_id)
+    if bill is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Bill '{bill_id}' not found.",
+        )
+    file_path = bill.file_path
+    delete_bill(db, bill_id, session_id)
+    delete_upload_file(file_path)
+    return {"deleted": 1}
+
+
+@router.delete(
+    "",
+    summary="Delete all of this session's data",
+)
+async def delete_my_data(request: Request, db: Session = Depends(get_db)):
+    """Delete every bill of the caller's session, with its findings,
+    warnings and any stored image (SCRUM-48). Only the caller's session is
+    touched. Returns how many bills were deleted."""
+    session_id = _require_session(request)
+    count, paths = delete_all_for_session(db, session_id)
+    for path in paths:
+        delete_upload_file(path)
+    return {"deleted": count}

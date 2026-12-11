@@ -934,3 +934,32 @@ a {
   border-left: 3px solid currentColor;
   padding-left: 0.5rem;
 }
+
+/* SCRUM-48: privacy note, delete buttons and redacted demo mode */
+.privacy-note {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+.privacy-note ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.history-delete,
+.history-delete-all {
+  margin-left: 0.5rem;
+}
+
+.demo-toggle {
+  margin-left: auto;
+}
+
+/* Blurred, not removed, so the layout stays the same for the demo. */
+body.demo-redacted [data-private] {
+  filter: blur(6px);
+  user-select: none;
+}

@@ -88,6 +88,8 @@ session is a `404`, so one browser never sees another's bills.
 | `PUT` | `/bills/{bill_id}/extraction` | Save corrected values | `200` | `404`, `422` |
 | `GET` | `/bills/{bill_id}/findings` | Recalculate and return cited findings (saved with the bill) | `200` | `404`, `422` |
 | `POST` | `/bills/{bill_id}/analyse` | Run extraction (if missing), tariff check, citation check and anomaly check in one call; returns each step's state | `200` | `404`, `409` already running, `429`/`502`/`422` extraction failed |
+| `DELETE` | `/history/{bill_id}` | Delete one bill, its findings and any stored image | `200` | `404`, `400` no session |
+| `DELETE` | `/history` | Delete everything saved for this session | `200` | `400` no session |
 | `GET` | `/history` | The session's bills, newest first (`?utility=` to filter) | `200` | — |
 | `GET` | `/history/{bill_id}` | One bill's saved extraction, findings and warnings | `200` | `404` not in session or not extracted |
 | `GET` | `/complaint-destinations/{provider}` | Verified complaint contact for a provider (full company name OK); K-Electric, IESCO, LESCO, SNGPL, SSGC | `200` | `404` unknown provider or none verified yet |
@@ -178,6 +180,10 @@ GEMINI_RPM=15
 FRONTEND_ORIGIN=http://localhost:5173
 MAX_UPLOAD_MB=10
 UPLOAD_DIR=data/uploads
+# Uploaded images are deleted once the bill has been read. Set KEEP_UPLOADS=1 to keep them
+# (development and evaluation only). Images never read are removed after this many minutes.
+# KEEP_UPLOADS=0
+UPLOAD_RETENTION_MINUTES=120
 ```
 
 Start the development server from the `backend/` directory:

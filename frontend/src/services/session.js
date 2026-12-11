@@ -55,3 +55,15 @@ export function getSessionId() {
 export function sessionHeaders() {
   return { "X-Session-Id": getSessionId() };
 }
+
+// Start a new session id (used after "delete all my data", so the old id is
+// not reused). Returns the new id, or "" when storage is unavailable.
+export function resetSession() {
+  try {
+    const fresh = randomUuid();
+    window.localStorage.setItem(KEY, fresh);
+    return fresh;
+  } catch {
+    return "";
+  }
+}

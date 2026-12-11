@@ -141,3 +141,23 @@ export async function getHistoryBill(billId) {
   );
   return handleResponse(response);
 }
+
+// 7. Delete one bill and everything saved about it (SCRUM-48). 404 if it is
+// not in this session.
+export async function deleteBill(billId) {
+  const response = await fetch(
+    `${API_BASE_URL}/history/${encodeURIComponent(billId)}`,
+    { method: "DELETE", headers: sessionHeaders() },
+  );
+  return handleResponse(response);
+}
+
+// 8. Delete everything saved for this browser session (SCRUM-48). Returns
+// { deleted: <number of bills> }.
+export async function deleteAllMyData() {
+  const response = await fetch(`${API_BASE_URL}/history`, {
+    method: "DELETE",
+    headers: sessionHeaders(),
+  });
+  return handleResponse(response);
+}

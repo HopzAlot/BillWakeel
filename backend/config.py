@@ -25,6 +25,11 @@ class Settings:
         )
         # Free-tier calls per minute for the default model.
         self.gemini_rpm: int = int(os.getenv("GEMINI_RPM", "15"))
+        # Privacy (SCRUM-48): the uploaded image is deleted once the bill has
+        # been read, and an image never read is deleted after this many minutes.
+        # KEEP_UPLOADS=1 keeps images (developers, evaluation runs).
+        self.keep_uploads: bool = os.getenv("KEEP_UPLOADS", "").lower() in {"1", "true", "yes"}
+        self.upload_retention_minutes: int = int(os.getenv("UPLOAD_RETENTION_MINUTES", "120"))
         self.frontend_origin: str = os.getenv(
             "FRONTEND_ORIGIN", "http://localhost:5173"
         )

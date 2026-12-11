@@ -560,3 +560,21 @@ Golden-set re-run on the E7/E2/E9 branch (real model, `docs/eval/2026-12-11-pipe
 ones) checked. k-electric_001 is no longer an unexplained "no tariff found": its code A1-R is read as A-1(a) (E7) and the bill is then
 skipped with the issue-date reason (E2). This closes the known gap listed at the end of the pipeline entry above.
 
+## 2026-12-11: Images are deleted once read, users can delete their data, and demo mode only blurs the screen (SCRUM-48)
+Until now every uploaded image stayed in `data/uploads` forever (the privacy gap deferred from Sprint 3). Now the stored
+image is deleted as soon as the bill has been read successfully, by the extract endpoint and by the pipeline, and the bill row's
+`file_path` is set to empty so the database says no image is kept. If reading fails the image is kept so the user can try again;
+an image that is never read is deleted after `UPLOAD_RETENTION_MINUTES` (default 120) by a clean-up that runs on every upload and at
+startup. Asking to read a bill whose image is gone answers 409 "Upload it again". `KEEP_UPLOADS=1` keeps images for development and
+evaluation runs. Every delete checks that the path is inside the upload folder, so a bad database value cannot delete other files.
+`DELETE /history/{bill_id}` and `DELETE /history` delete a bill (or all of the session's bills) with their findings, warnings and any
+image; they are scoped to the caller's session, answer 400 without a session header, and a bill in another session is a 404. The
+History page has "Delete this bill" and "Delete all my data" with a confirmation, and after deleting everything the browser starts
+a new session id. What is and is not saved, stated plainly on the upload and history pages: the photo is sent to Google's Gemini service to
+be read and is deleted from our server once read; the values read from the bill (amounts, units, dates, meter readings) and the
+results ARE saved in the history until the user deletes them. The extraction prompt already tells the model to leave out names and
+account identifiers, but that is the model following an instruction, so the app does not claim personal details are never stored. Redacted demo
+mode is a header toggle that blurs the file name, issue and due dates and meter readings on screen so a live demo with a real bill does
+not show them; it changes only what is displayed, not what is stored. The test suite now uploads to a temporary folder (it used to
+leave a fake file in `data/uploads` on every run). Not done: encryption at rest, and a retention limit for the saved values.
+
