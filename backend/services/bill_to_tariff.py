@@ -72,7 +72,7 @@ def normalize_disco(provider: str | None) -> DISCO:
 # Gas: the two national suppliers (SCRUM-40). A bill's provider is often the
 # full company name, so both the short code and the long name are accepted.
 _GAS_PATTERNS: list[tuple[str, str]] = [
-    (r"\bsngpl\b|\bsui northern gas pipeline\b", "SNGPL"),
+    (r"\bsngpl\b|\bsui northern gas\b", "SNGPL"),
     (r"\bssgc\b|\bsui southern gas\b", "SSGC"),
 ]
 

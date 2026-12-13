@@ -56,6 +56,10 @@ def patch_data(monkeypatch, tmp_path, rows):
         ("Lahore Electric Supply", "LESCO"),
         ("SNGPL", "SNGPL"),
         ("Sui Northern Gas Pipeline Ltd", "SNGPL"),
+        # As the company prints and the model reads it (sngpl_001 to sngpl_004):
+        ("Sui Northern Gas Pipelines Limited", "SNGPL"),
+        ("SUI NORTHERN GAS PIPELINES LIMITED", "SNGPL"),
+        ("Sui Northern Gas", "SNGPL"),
         ("SSGC", "SSGC"),
         ("Sui Southern Gas Company", "SSGC"),
     ],

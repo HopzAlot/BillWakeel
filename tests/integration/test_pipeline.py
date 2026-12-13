@@ -296,3 +296,25 @@ def test_time_of_use_bill_is_skipped_with_the_reason():
     assert s["grounding"]["status"] == "skipped"
     assert "time-of-use" in s["grounding"]["detail"]
     assert s["anomaly"]["status"] == "ok"
+
+
+def test_a_wrong_k_electric_quarterly_adjustment_is_reported():
+    # K-Electric's quarterly adjustment is a credit (negative), printed as
+    # "Uniform Quarterly Adjustment". The guardrails used to drop any finding on
+    # it as "expected amount invalid", so an error on that line was never shown.
+    # Seeded bill: clean engine values with the adjustment raised by Rs. 500.
+    seeded = {
+        "utility": "electricity", "provider": "K-Electric", "billing_month": "2026-07",
+        "tariff_category": "A-1a(01)", "sanctioned_load_kw": 2.0, "units_consumed": 145,
+        "consumer_status": "protected",
+        "charges": [
+            {"name": "Cost of electricity", "amount_pkr": 1639.45},
+            {"name": "Fixed charges", "amount_pkr": 600.0},
+            {"name": "Uniform Quarterly Adjustment", "amount_pkr": 212.07},
+            {"name": "GST", "amount_pkr": 354.92},
+            {"name": "Electricity Duty", "amount_pkr": 20.27},
+        ],
+    }
+    r = analyse(saved_bill(seeded))
+    found = {f["charge_name"] for f in r.json()["findings"]["findings"]}
+    assert "Uniform Quarterly Adjustment" in found

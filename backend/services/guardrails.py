@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from models.bill import BillExtraction
 from models.finding import FindingsResponse
 from services.bill_to_tariff import normalize_disco
+from services.charge_names import charge_component_key
 from services.tariff_engine import TariffEngineError
 from services.tariff_retrieval import _get_index, _resolve_disco_dir
 
@@ -57,6 +58,16 @@ _DISCO_CODES = {
     "iesco": "IESCO",
     "lesco": "LESCO",
 }
+
+
+def _may_be_negative(charge_name: str) -> bool:
+    """Only the quarterly adjustment can legitimately be a credit (K-Electric's
+    is currently negative). Recognised by the same name rules the comparison uses,
+    so "Uniform Quarterly Adjustment" counts, not only names containing "QTA"."""
+    parts = [part.strip() for part in charge_name.split(" + ")]
+    return any(
+        "qta" in part.lower() or charge_component_key(part) == "qta" for part in parts
+    )
 
 
 def _is_finite_number(value) -> bool:
@@ -394,7 +405,7 @@ def verify_findings(
 
         elif (
             finding.expected_amount_pkr < 0
-            and "qta" not in finding.charge_name.lower()
+            and not _may_be_negative(finding.charge_name)
         ):
             reason = (
                 "Finding withheld because its expected amount is invalid."
