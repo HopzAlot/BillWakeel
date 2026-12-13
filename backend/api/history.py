@@ -50,6 +50,7 @@ def _summary_from(bill, findings_count: int) -> BillSummary:
     return BillSummary(
         bill_id=bill.bill_id,
         filename=bill.filename,
+        utility=extraction.get("utility"),
         provider=extraction.get("provider"),
         billing_month=extraction.get("billing_month"),
         units_consumed=extraction.get("units_consumed"),

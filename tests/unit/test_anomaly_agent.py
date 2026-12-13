@@ -208,3 +208,66 @@ def test_amount_text_does_not_say_usage_held_steady_when_units_spiked():
 
     assert [f.kind for f in flags] == ["amount_spike"]
     assert "usage" not in flags[0].explanation
+
+
+# ── Low bills, drops and kunda wording ───────────────────────────────────
+def _e(month, units, payable=None, **extra):
+    return BillExtraction(
+        utility="electricity",
+        billing_month=month,
+        units_consumed=units,
+        total_payable_by_due_date=payable,
+        **extra,
+    )
+
+
+_USUAL = [_e(f"2026-0{m}", 300, 12000) for m in (1, 2, 3)]
+
+
+def _kinds(current, history=()):
+    return [flag.kind for flag in detect_anomalies(current, list(history))]
+
+
+def test_low_bill_for_its_units_names_solar_and_kunda():
+    flags = detect_anomalies(_e("2026-04", 300, 900), [])
+    assert [f.kind for f in flags] == ["low_bill"]
+    assert "solar" in flags[0].explanation and "kunda" in flags[0].explanation
+
+
+def test_a_credit_bill_is_low():
+    assert _kinds(_e("2026-04", 300, -1500)) == ["low_bill"]
+
+
+@pytest.mark.parametrize(
+    "current",
+    [
+        _e("2026-04", 300, 3000),  # exactly the threshold rate
+        _e("2026-04", 40, 100),  # too few units to judge
+        _e("2026-04", 80, 400, consumer_status="lifeline"),
+        _e("2026-04", 300, None),
+        _e("2026-04", 300, 5000, arrears_pkr=4000).model_copy(update={"utility": "gas"}),
+    ],
+)
+def test_no_low_bill_flag(current):
+    assert "low_bill" not in _kinds(current)
+
+
+def test_sharp_drop_is_flagged_once():
+    flags = detect_anomalies(_e("2026-04", 100, 3000), _USUAL)
+    assert [f.kind for f in flags] == ["consumption_drop"]
+    assert "solar" in flags[0].explanation and "kunda" in flags[0].explanation
+
+
+def test_drop_matching_last_year_is_seasonal():
+    history = [*_USUAL, _e("2025-04", 110, 3200)]
+    assert _kinds(_e("2026-04", 100, 3000), history) == []
+
+
+def test_small_drop_is_not_flagged():
+    assert _kinds(_e("2026-04", 200, 7000), _USUAL) == []
+
+
+def test_spike_mentions_a_kunda_on_the_users_line():
+    flags = detect_anomalies(_e("2026-04", 600, 27000), _USUAL)
+    assert [f.kind for f in flags] == ["consumption_spike"]
+    assert "from your line (a kunda)" in flags[0].explanation
