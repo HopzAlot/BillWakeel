@@ -3,6 +3,18 @@ import { API_BASE_URL, USE_MOCK_FINDINGS } from "../config";
 import { getMockFindings } from "./mockFindings";
 import { sessionHeaders } from "./session";
 
+// A fetch that fails before any response (server down, no connection, blocked by
+// the browser) throws a bare TypeError ("Failed to fetch"); say what it means.
+export async function apiFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new Error(
+      "Could not reach the BillWakeel server. Check your connection and try again in a moment.",
+    );
+  }
+}
+
 async function handleResponse(response) {
   const contentType = response.headers.get("content-type");
 
@@ -30,7 +42,7 @@ export async function uploadBill(file) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/bills`, {
+  const response = await apiFetch(`${API_BASE_URL}/bills`, {
     method: "POST",
     headers: sessionHeaders(),
     body: formData,
@@ -41,7 +53,7 @@ export async function uploadBill(file) {
 
 // 2. Extract fields from an uploaded bill.
 export async function extractBill(billId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/extract`,
     { method: "POST", headers: sessionHeaders() },
   );
@@ -51,7 +63,7 @@ export async function extractBill(billId) {
 
 // 3. Save the user's corrected extraction.
 export async function saveExtraction(billId, extraction) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/extraction`,
     {
       method: "PUT",
@@ -72,7 +84,7 @@ export async function getFindings(billId) {
     return getMockFindings(billId);
   }
 
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/findings`,
     { headers: sessionHeaders() },
   );
@@ -85,7 +97,7 @@ export async function getFindings(billId) {
 // cited_clause_ids, disclaimer, tone, prompt_version, model }. A 409 means
 // there is nothing verified to dispute: the thrown error carries `status`.
 export async function createLetter(billId, tone) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/letter`,
     {
       method: "POST",
@@ -114,7 +126,7 @@ export async function analyseBillPipeline(billId) {
     return { bill_id: billId, steps: [], extraction: null, findings, anomalies: [] };
   }
 
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/bills/${encodeURIComponent(billId)}/analyse`,
     { method: "POST", headers: sessionHeaders() },
   );
@@ -129,13 +141,13 @@ export async function getHistory(utility) {
   const url =
     `${API_BASE_URL}/history` +
     (utility ? `?utility=${encodeURIComponent(utility)}` : "");
-  const response = await fetch(url, { headers: sessionHeaders() });
+  const response = await apiFetch(url, { headers: sessionHeaders() });
   return handleResponse(response);
 }
 
 // 6. One bill's saved extraction, findings and warnings for the detail view.
 export async function getHistoryBill(billId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/history/${encodeURIComponent(billId)}`,
     { headers: sessionHeaders() },
   );
@@ -145,7 +157,7 @@ export async function getHistoryBill(billId) {
 // 7. Delete one bill and everything saved about it (SCRUM-48). 404 if it is
 // not in this session.
 export async function deleteBill(billId) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/history/${encodeURIComponent(billId)}`,
     { method: "DELETE", headers: sessionHeaders() },
   );
@@ -155,7 +167,7 @@ export async function deleteBill(billId) {
 // 8. Delete everything saved for this browser session (SCRUM-48). Returns
 // { deleted: <number of bills> }.
 export async function deleteAllMyData() {
-  const response = await fetch(`${API_BASE_URL}/history`, {
+  const response = await apiFetch(`${API_BASE_URL}/history`, {
     method: "DELETE",
     headers: sessionHeaders(),
   });

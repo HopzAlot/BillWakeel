@@ -4,6 +4,7 @@ import FindingsView from "../components/FindingsView";
 import { deleteAllMyData, deleteBill, getHistory, getHistoryBill } from "../services/billApi";
 import { resetSession } from "../services/session";
 import PrivacyNote from "../components/PrivacyNote";
+import HistoryChart from "../components/HistoryChart";
 
 function formatPkr(value) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
@@ -32,6 +33,8 @@ function HistoryPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [notice, setNotice] = useState("");
 
+  const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
     getHistory()
@@ -44,7 +47,7 @@ function HistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   function openBill(bill) {
     if (!bill || !isExtracted(bill)) return;
@@ -111,7 +114,28 @@ function HistoryPage() {
       <PrivacyNote />
 
       {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert" className="history-error">{error}</p>}
+      {error && (
+        <div role="alert" className="history-error">
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setReloadKey((k) => k + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!bills && !error && (
+        <p role="status" className="history-loading">
+          Loading your bills…
+        </p>
+      )}
+
+      {bills && bills.length > 0 && <HistoryChart bills={bills} />}
 
       {bills && bills.length === 0 && !error && (
         <div className="history-empty" role="status">

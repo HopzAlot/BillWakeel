@@ -1,3 +1,4 @@
+import { apiFetch } from "./billApi";
 import { API_BASE_URL } from "../config";
 
 // Many e-mail clients (and the mailto scheme) truncate subject/body at a few
@@ -7,7 +8,7 @@ const MAILTO_LIMIT = 1800;
 // GET /complaint-destinations/{provider}. The provider may be the full
 // company name the bill printed; the backend normalises it.
 export async function getComplaintDestination(provider) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/complaint-destinations/${encodeURIComponent(provider)}`,
   );
   if (response.status === 404) {
