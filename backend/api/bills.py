@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
 from sqlalchemy.orm import Session
 
 from config import settings
-from agents.extraction import extract_bill, ExtractionError, ExtractionResult
+from agents.extraction import PROMPT_VERSION, extract_bill, ExtractionError, ExtractionResult
 from crud.bills import create_bill, get_bill, get_extraction, save_extraction
 from crud.findings import save_findings
 from db import get_db
@@ -34,6 +34,7 @@ from services.findings_service import compute_findings
 from services.gemini import GeminiError
 from services.tariff_engine import TariffEngineError
 from services.upload_store import discard_image, purge_stale_uploads
+from services.usage_guard import UsageLimitError, read_bill
 
 router = APIRouter(prefix="/bills", tags=["bills"])
 
@@ -206,9 +207,17 @@ async def extract(
         )
 
     try:
-        result: ExtractionResult = extract_bill(
-            file_path=bill.file_path,
-            content_type=bill.content_type,
+        result: ExtractionResult = read_bill(
+            session_id,
+            bill.file_path,
+            bill.content_type,
+            extract_fn=extract_bill,
+            prompt_version=PROMPT_VERSION,
+        )
+    except UsageLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
         )
     except GeminiError as exc:
         raise HTTPException(

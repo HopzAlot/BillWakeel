@@ -28,6 +28,7 @@ from models.bill import BillExtraction
 from models.finding import Finding
 from models.history import BillSummary, HistoryBill
 from services.upload_store import delete_upload_file
+from services.usage_guard import clear_session
 
 router = APIRouter(prefix="/history", tags=["history"])
 
@@ -175,4 +176,5 @@ async def delete_my_data(request: Request, db: Session = Depends(get_db)):
     count, paths = delete_all_for_session(db, session_id)
     for path in paths:
         delete_upload_file(path)
+    clear_session(session_id)  # cached readings and the read count too
     return {"deleted": count}

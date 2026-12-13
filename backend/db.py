@@ -1,4 +1,5 @@
 
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -12,7 +13,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-DATABASE_URL = f"sqlite:///{(DATA_DIR / 'billwakeel.db').as_posix()}"
+# DATABASE_PATH lets a deployment keep the history file on a mounted volume
+# (SCRUM-47) without hiding the tariff data under data/.
+_DB_FILE = Path(os.environ["DATABASE_PATH"]) if os.environ.get("DATABASE_PATH") else DATA_DIR / "billwakeel.db"
+_DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+DATABASE_URL = f"sqlite:///{_DB_FILE.as_posix()}"
 
 engine = create_engine(
     DATABASE_URL,
