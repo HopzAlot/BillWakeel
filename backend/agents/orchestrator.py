@@ -40,6 +40,7 @@ from services.findings_service import compute_findings
 from services.gemini import GeminiError
 from services.guardrails import check_bill, verify_findings
 from services.tariff_engine import TariffEngineError
+from services.upload_store import discard_image
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,7 @@ def _extraction_step(db: Session, bill, session_id: str) -> tuple[BillExtraction
             f"The bill could not be read from the upload: {exc}", unreadable=True
         ) from exc
     save_extraction(db, bill.bill_id, session_id, result.extraction)
+    discard_image(db, bill.bill_id, session_id, bill.file_path)
     return result.extraction, PipelineStep(name="extraction", status="ok")
 
 

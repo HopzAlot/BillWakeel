@@ -51,3 +51,18 @@ def db_override():
     yield
     app.dependency_overrides.clear()
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def isolated_upload_dir(tmp_path_factory, monkeypatch):
+    """Uploads go to a per-test temp folder, never to data/uploads (SCRUM-48).
+
+    Before this, every test that uploaded a file left a 104-byte fake in the
+    real upload folder. An absolute path replaces the repo-relative default.
+    """
+    from config import settings
+
+    folder = tmp_path_factory.mktemp("uploads")
+    monkeypatch.setattr(settings, "upload_dir", str(folder))
+    monkeypatch.setattr(settings, "keep_uploads", False)
+    return folder

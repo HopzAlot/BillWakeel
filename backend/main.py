@@ -13,11 +13,13 @@ from api.history import router as history_router
 from api.pipeline import router as pipeline_router
 from config import settings
 from db import init_db
+from services.upload_store import purge_stale_uploads
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    purge_stale_uploads()  # images left over from before a restart
     yield
 
 

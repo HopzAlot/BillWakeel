@@ -4,6 +4,7 @@ import FindingsView from "../components/FindingsView";
 import ComplaintPanel from "../components/ComplaintPanel";
 import LetterPanel from "../components/LetterPanel";
 import PipelineSteps from "../components/PipelineSteps";
+import PrivacyNote from "../components/PrivacyNote";
 import {
   uploadBill,
   extractBill,
@@ -136,6 +137,8 @@ function UploadPage() {
       <h1>Analyse your utility bill</h1>
       <p>Select a bill image or PDF to get started.</p>
 
+      <PrivacyNote />
+
       <input
         type="file"
         accept=".jpg,.jpeg,.png,.pdf"
@@ -143,7 +146,11 @@ function UploadPage() {
         disabled={isAnalysing || isSaving}
       />
 
-      {file && <p>Selected file: {file.name}</p>}
+      {file && (
+        <p>
+          Selected file: <span data-private>{file.name}</span>
+        </p>
+      )}
 
       <button
         type="button"
