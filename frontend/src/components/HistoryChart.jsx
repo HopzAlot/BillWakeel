@@ -7,9 +7,24 @@ import { useEffect, useRef, useState } from "react";
 // Bills are placed by billing month (oldest first). A bill with no month, or
 // with no value for the chosen measure, is left out and counted in a note, so
 // the chart never implies data the bill did not have.
+//
+// Electricity units (kWh) and gas units (HM3) are different measures, so each
+// has its own chart and they never share an axis.
 
 const MEASURES = {
-  units: { label: "Units used", field: "units_consumed", format: (v) => String(Math.round(v * 100) / 100) },
+  units: {
+    label: "Electricity units",
+    field: "units_consumed",
+    utility: "electricity",
+    format: (v) => String(Math.round(v * 100) / 100),
+  },
+  gas: {
+    label: "Gas used (HM3)",
+    field: "units_consumed",
+    utility: "gas",
+    // Gas use is often below 1 HM3, so keep three decimals.
+    format: (v) => String(Math.round(v * 1000) / 1000),
+  },
   payable: {
     label: "Amount payable (Rs)",
     field: "total_payable_by_due_date",
@@ -39,8 +54,9 @@ function niceMax(value) {
 }
 
 function chartPoints(bills, measure) {
-  const { field } = MEASURES[measure];
+  const { field, utility } = MEASURES[measure];
   return bills
+    .filter((bill) => !utility || bill.utility === utility)
     .filter((bill) => bill.billing_month && bill[field] !== null && bill[field] !== undefined && !Number.isNaN(Number(bill[field])))
     .map((bill) => ({ id: bill.bill_id, month: bill.billing_month, value: Number(bill[field]), provider: bill.provider }))
     .sort((a, b) => a.month.localeCompare(b.month));
@@ -66,18 +82,25 @@ function useWidth() {
 }
 
 export default function HistoryChart({ bills }) {
-  const [measure, setMeasure] = useState("units");
+  const [chosen, setMeasure] = useState(null);
   const [frameRef, WIDTH] = useWidth();
+  // Offer only the measures that have enough bills to make a chart.
+  const available = Object.keys(MEASURES).filter((key) => chartPoints(bills, key).length >= 2);
+  const measure = available.includes(chosen) ? chosen : (available[0] ?? "units");
   const config = MEASURES[measure];
   const points = chartPoints(bills, measure);
-  const left_out = bills.length - points.length;
+  // A gas bill is not "missing" from the electricity chart, and the reverse.
+  const relevant = config.utility
+    ? bills.filter((bill) => !bill.utility || bill.utility === config.utility || bill.utility === "unknown")
+    : bills;
+  const left_out = relevant.length - points.length;
 
-  if (bills.length < 2 || points.length < 2) {
+  if (points.length < 2) {
     return (
       <section ref={frameRef} className="history-chart" aria-label="Bills over time">
         <h2>Over time</h2>
         <p className="history-chart-empty" role="status">
-          Add at least two bills with a billing month to see how your {measure === "units" ? "usage" : "bills"} change.
+          Add at least two bills of the same type with a billing month to see how they change.
         </p>
       </section>
     );
@@ -96,7 +119,7 @@ export default function HistoryChart({ bills }) {
       <h2>Over time</h2>
 
       <div className="history-chart-measure" role="group" aria-label="What to chart">
-        {Object.entries(MEASURES).map(([key, m]) => (
+        {available.map((key) => (
           <button
             key={key}
             type="button"
@@ -104,7 +127,7 @@ export default function HistoryChart({ bills }) {
             className={measure === key ? "is-active" : ""}
             onClick={() => setMeasure(key)}
           >
-            {m.label}
+            {MEASURES[key].label}
           </button>
         ))}
       </div>

@@ -135,7 +135,7 @@ export async function analyseBillPipeline(billId) {
 }
 
 // 5. List this session's past bills (newest first). Each row has
-// bill_id, filename, provider, billing_month, units_consumed,
+// bill_id, filename, utility, provider, billing_month, units_consumed,
 // total_payable_by_due_date and findings_count.
 export async function getHistory(utility) {
   const url =
