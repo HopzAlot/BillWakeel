@@ -118,6 +118,7 @@ def test_history_shows_the_sessions_bills_newest_first(client):
     assert [bill["bill_id"] for bill in bills] == [second, first]
     for bill in bills:
         assert bill["provider"] == "IESCO"
+        assert bill["utility"] == "electricity"
         assert bill["findings_count"] == 0
         # The generated on-disk name, never the user's original upload name
         assert bill["filename"].startswith(bill["bill_id"])

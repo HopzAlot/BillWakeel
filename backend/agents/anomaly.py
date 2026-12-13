@@ -6,13 +6,22 @@ the roadmap): no LLM call decides whether something is unusual. The
 explanation is also written from a fixed template, so v1 makes no Gemini
 call at all and cannot invent a number.
 
-Three flags, matching `models.anomaly.AnomalyFlag`:
+Five flags, matching `models.anomaly.AnomalyFlag`:
 - ``estimated_reading``: the bill marks the meter reading as estimated
   (``reading_type`` from extraction prompt v2, SCRUM-51).
 - ``consumption_spike``: units are well above the median of recent bills.
 - ``amount_spike``: this month's charges are well above the median of recent
   bills while units are not. If units also spiked, the consumption flag
   already explains the higher bill, so the amount is not flagged twice.
+- ``low_bill``: an electricity bill charges very little for the units it
+  shows. Needs no history.
+- ``consumption_drop``: electricity units are well below the median of recent
+  bills. Not raised when ``low_bill`` already is.
+
+The last two name solar panels and an unauthorised connection (a "kunda") as
+possible reasons, and a consumption spike names a kunda on the user's own line
+as one. A bill cannot show which reason is true, so they are never stated as
+fact.
 
 Only bills from the 12 months before this one are used. When the same month
 last year is among them and was above zero, a spike must also be well above
@@ -49,6 +58,15 @@ SPIKE_RATIO = 1.5
 MIN_UNITS_INCREASE = {"electricity": 50.0, "gas": 0.1}
 MIN_AMOUNT_INCREASE_PKR = 1000.0
 
+# A drop is at most this fraction of the baseline, and at least this many units.
+DROP_RATIO = 0.5
+MIN_UNITS_DROP = 50.0
+# Below this many rupees per unit a bill is "low for its units". The real sample
+# bills run from about Rs 14 to Rs 70 per unit. Lifeline households pay less by
+# design, and very small bills are too noisy to judge.
+LOW_RUPEES_PER_UNIT = 10.0
+MIN_UNITS_FOR_RATE = 50.0
+
 
 def detect_anomalies(
     current: BillExtraction, history: list[BillExtraction]
@@ -63,6 +81,14 @@ def detect_anomalies(
 
     past = _earlier_bills(current, history)
     last_year = _same_month_last_year(current, history)
+
+    low_flag = _low_bill(current)
+    if low_flag is not None:
+        flags.append(low_flag)
+    else:
+        drop_flag = _consumption_drop(current, past, last_year)
+        if drop_flag is not None:
+            flags.append(drop_flag)
 
     units_flag = _consumption_spike(current, past, last_year)
     if units_flag is not None:
@@ -165,6 +191,13 @@ def _consumption_spike(
             f" It is also well above the {last_year.units_consumed:g} {unit} "
             f"of {last_year.billing_month}."
         )
+    kunda_text = (
+        " If your own use has not changed, another possible reason is that someone "
+        "else is drawing power from your line (a kunda), so it is worth having your "
+        "wiring checked."
+        if current.utility == "electricity"
+        else ""
+    )
     return AnomalyFlag(
         kind="consumption_spike",
         billing_month=current.billing_month,
@@ -174,7 +207,69 @@ def _consumption_spike(
             f"This bill shows {observed:g} {unit}, about {observed / baseline:.1f} times "
             f"your usual {baseline:g} {unit} (the middle value of your last "
             f"{len(values)} bills).{last_year_text} This can be real extra use, but it is "
-            "worth checking that the meter reading on the bill matches your meter."
+            f"worth checking that the meter reading on the bill matches your meter.{kunda_text}"
+        ),
+    )
+
+
+def _low_bill(current: BillExtraction) -> Optional[AnomalyFlag]:
+    amount = _current_charges_pkr(current)
+    units = current.units_consumed
+    if (
+        current.utility != "electricity"
+        or current.consumer_status == "lifeline"
+        or amount is None
+        or units is None
+        or units < MIN_UNITS_FOR_RATE
+        or amount >= units * LOW_RUPEES_PER_UNIT
+    ):
+        return None
+    return AnomalyFlag(
+        kind="low_bill",
+        billing_month=current.billing_month,
+        observed=round(amount, 2),
+        baseline=round(units * LOW_RUPEES_PER_UNIT, 2),
+        explanation=(
+            f"This bill charges Rs {amount:,.0f} for {units:g} units, which is low for "
+            "that much electricity. One possible reason is solar panels with net "
+            "metering. Another is an unauthorised connection (a kunda). A credit or "
+            "adjustment on the bill can also cause this. The bill alone cannot show "
+            "which it is."
+        ),
+    )
+
+
+def _consumption_drop(
+    current: BillExtraction,
+    past: list[BillExtraction],
+    last_year: Optional[BillExtraction],
+) -> Optional[AnomalyFlag]:
+    values = [b.units_consumed for b in past if b.units_consumed is not None]
+    observed = current.units_consumed
+    if current.utility != "electricity" or observed is None or len(values) < MIN_HISTORY:
+        return None
+
+    def dropped(reference: float) -> bool:
+        return observed <= DROP_RATIO * reference and reference - observed >= MIN_UNITS_DROP
+
+    baseline = median(values)
+    if not dropped(baseline):
+        return None
+    if last_year is not None and (last_year.units_consumed or 0) > 0:
+        if not dropped(last_year.units_consumed):
+            return None  # in line with the same month last year: seasonal
+
+    return AnomalyFlag(
+        kind="consumption_drop",
+        billing_month=current.billing_month,
+        observed=observed,
+        baseline=baseline,
+        explanation=(
+            f"This bill shows {observed:g} units, well below your usual {baseline:g} units "
+            f"(the middle value of your last {len(values)} bills). Possible reasons are "
+            "solar panels, or power reaching the house without passing through the meter "
+            "(a kunda). An empty house, a change of season or a meter fault can also "
+            "cause this."
         ),
     )
 

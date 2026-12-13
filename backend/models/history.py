@@ -20,6 +20,7 @@ from models.finding import Finding
 class BillSummary(BaseModel):
     bill_id: str
     filename: str
+    utility: Optional[str] = None
     provider: Optional[str] = None
     billing_month: Optional[str] = None
     units_consumed: Optional[float] = None

@@ -26,6 +26,8 @@ const ANOMALY_LABELS = {
   consumption_spike: "Unusual electricity use",
   amount_spike: "Unusual bill amount",
   estimated_reading: "Estimated meter reading",
+  low_bill: "Bill is low for the units used",
+  consumption_drop: "Electricity use has dropped",
 };
 
 export default function PipelineSteps({ steps = [], anomalies = [] }) {
