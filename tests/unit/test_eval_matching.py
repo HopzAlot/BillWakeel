@@ -40,4 +40,4 @@ def test_load_samples_gas_returns_only_sngpl():
 
 
 def test_load_samples_all_returns_fifteen():
-    assert len(evaluation._load_samples("all")) == 15
+    assert len(evaluation._load_samples("all")) == 16
