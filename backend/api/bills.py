@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
 from sqlalchemy.orm import Session
 
 from config import settings
-from agents.extraction import extract_bill, ExtractionError, ExtractionResult
+from agents.extraction import PROMPT_VERSION, extract_bill, ExtractionError, ExtractionResult
 from crud.bills import create_bill, get_bill, get_extraction, save_extraction
 from crud.findings import save_findings
 from db import get_db
@@ -33,6 +33,8 @@ from services.bill_to_tariff import BillValueError
 from services.findings_service import compute_findings
 from services.gemini import GeminiError
 from services.tariff_engine import TariffEngineError
+from services.upload_store import discard_image, purge_stale_uploads
+from services.usage_guard import UsageLimitError, read_bill
 
 router = APIRouter(prefix="/bills", tags=["bills"])
 
@@ -68,11 +70,10 @@ def _max_upload_bytes() -> int:
 
 
 def _upload_dir() -> Path:
-    """Resolve the upload directory relative to the repo root."""
-    repo_root = Path(__file__).resolve().parent.parent.parent
-    upload_path = repo_root / settings.upload_dir
-    upload_path.mkdir(parents=True, exist_ok=True)
-    return upload_path
+    """The upload directory (see services.upload_store)."""
+    from services.upload_store import upload_dir
+
+    return upload_dir()
 
 
 # ── POST /bills ──────────────────────────────────────────────────────────
@@ -141,6 +142,9 @@ async def upload_bill(
             ),
         )
 
+    # Images that were uploaded but never read are removed after a while.
+    purge_stale_uploads()
+
     # ── Persist to disk under the generated id ───────────────────────
     bill_id = str(uuid.uuid4())
     ext = _EXTENSION_MAP[file.content_type]
@@ -192,10 +196,28 @@ async def extract(
             detail=f"Bill '{bill_id}' not found.",
         )
 
+    if not bill.file_path or not Path(bill.file_path).is_file():
+        # Privacy (SCRUM-48): the image is deleted once the bill has been read.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This bill's photo is no longer stored (it is deleted once read). "
+                "Upload it again to read it again."
+            ),
+        )
+
     try:
-        result: ExtractionResult = extract_bill(
-            file_path=bill.file_path,
-            content_type=bill.content_type,
+        result: ExtractionResult = read_bill(
+            session_id,
+            bill.file_path,
+            bill.content_type,
+            extract_fn=extract_bill,
+            prompt_version=PROMPT_VERSION,
+        )
+    except UsageLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
         )
     except GeminiError as exc:
         raise HTTPException(
@@ -210,6 +232,7 @@ async def extract(
 
     # Save the extraction so it can be retrieved / edited / re-checked
     save_extraction(db, bill_id, session_id, result.extraction)
+    discard_image(db, bill_id, session_id, bill.file_path)
 
     return ExtractionResponse(
         bill_id=bill_id,

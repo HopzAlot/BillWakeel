@@ -571,3 +571,138 @@ Golden-set re-run on the E7/E2/E9 branch (real model, `docs/eval/2026-12-11-pipe
 ones) checked. k-electric_001 is no longer an unexplained "no tariff found": its code A1-R is read as A-1(a) (E7) and the bill is then
 skipped with the issue-date reason (E2). This closes the known gap listed at the end of the pipeline entry above.
 
+## 2026-12-11: Images are deleted once read, users can delete their data, and demo mode only blurs the screen (SCRUM-48)
+Until now every uploaded image stayed in `data/uploads` forever (the privacy gap deferred from Sprint 3). Now the stored
+image is deleted as soon as the bill has been read successfully, by the extract endpoint and by the pipeline, and the bill row's
+`file_path` is set to empty so the database says no image is kept. If reading fails the image is kept so the user can try again;
+an image that is never read is deleted after `UPLOAD_RETENTION_MINUTES` (default 120) by a clean-up that runs on every upload and at
+startup. Asking to read a bill whose image is gone answers 409 "Upload it again". `KEEP_UPLOADS=1` keeps images for development and
+evaluation runs. Every delete checks that the path is inside the upload folder, so a bad database value cannot delete other files.
+`DELETE /history/{bill_id}` and `DELETE /history` delete a bill (or all of the session's bills) with their findings, warnings and any
+image; they are scoped to the caller's session, answer 400 without a session header, and a bill in another session is a 404. The
+History page has "Delete this bill" and "Delete all my data" with a confirmation, and after deleting everything the browser starts
+a new session id. What is and is not saved, stated plainly on the upload and history pages: the photo is sent to Google's Gemini service to
+be read and is deleted from our server once read; the values read from the bill (amounts, units, dates, meter readings) and the
+results ARE saved in the history until the user deletes them. The extraction prompt already tells the model to leave out names and
+account identifiers, but that is the model following an instruction, so the app does not claim personal details are never stored. Redacted demo
+mode is a header toggle that blurs the file name, issue and due dates and meter readings on screen so a live demo with a real bill does
+not show them; it changes only what is displayed, not what is stored. The test suite now uploads to a temporary folder (it used to
+leave a fake file in `data/uploads` on every run). Not done: encryption at rest, and a retention limit for the saved values.
+
+## 2026-12-11: Free-tier guards, a per-session reading cache, and a deployment recipe (SCRUM-47)
+The free model quota is shared by every visitor, and only a per-minute counter protected it. Three additions, all in memory
+and per process (so they reset on restart and the backend must run as one process): (1) a daily limit on model calls,
+`GEMINI_RPD` (default 450, a margin under the 500 a day the free tier of the default model allows; 0 turns it off), which
+fails with a plain "daily rate limit" message the pipeline reports as 429; (2) a per-session limit, `SESSION_READS_PER_HOUR`
+(default 20), on how many bills one browser session can have read, so one person cannot use up the quota for everyone, answered
+with 429 and the wait time before any model call is made; (3) a cache of readings keyed by session, image content hash,
+prompt version and model, kept 30 minutes, so uploading the same bill again (a retry, a demo rehearsal) costs no model call and
+does not count toward the limit. The cache is per session on purpose: another session uploading the same image never gets this
+session's reading, and "Delete all my data" clears the session's cache entries and read count. The cache returns copies, so
+edits cannot leak back into it, and a failed reading is never cached. Secrets: the key is only read from the environment,
+`/health/ready` reports whether it is set but never its value (`/health` is unchanged, a test pins its exact output), a
+test fails if a key-like value or `.env` is committed, and the server logs a warning at startup if the key is missing.
+`FRONTEND_ORIGIN` accepts several origins and `DATABASE_PATH` moves the history file to a mounted volume, because mounting a
+volume over `data/` would hide the tariff files. A `Dockerfile` builds the backend (CPU-only torch, the embedding model downloaded
+at build time, a non-root user); `docs/deployment.md` is the runbook for both parts. Honest status: the image was built and run
+locally, but nothing is deployed, because that needs a hosting account and a choice of host that only the team can make. Not done: a shared
+limit across several server processes (needs a database or Redis), and encryption of the history file.
+
+## 2026-12-11: One evaluation harness for the golden and seeded sets, and the two bugs it found (SCRUM-43)
+`tests/eval/run_full_eval.py` runs the same grounding and guardrails steps the app runs and writes `docs/eval/<date>-full-eval.md`:
+precision and recall of discrepancy detection, citation validity, uncited findings, false-accusation rate, accusatory wording, and (with
+`--extract`, which uses the real model on the 15 sample images) extraction field accuracy. It is offline by default so it can be repeated;
+`--model-phrasing` uses the real model for finding wording. The seeded set is synthetic and is labelled so in the report: six base bills
+(K-Electric, IESCO and LESCO, protected and unprotected) whose clean charges are the engine's own output, with one charge changed by +Rs. 50,
++Rs. 500 or -Rs. 500, plus a clean copy of each as the false-accusation control. That tests whether a known change is found, not whether the
+engine is right about a real bill; for real bills the report only scores extraction against the hand labels and lists any finding for review by
+hand, because we do not know whether a real bill contains a billing error. Recall is counted over the charges the app can cite (energy, fixed
+charge, quarterly adjustment, GST); electricity duty is scored separately because it has no published clause to cite and so is never shown.
+Citation validity is re-checked independently of the guardrails module against the tariff index: the clause exists, the quoted text equals the
+indexed text exactly, the link matches, and the clause is in force in the bill's month. Result of the run on 2026-12-11 (real model for extraction):
+precision 100% (72/72), recall 100% (72/72), citation validity 100% (84/84), 0 uncited findings, 0 false accusations on clean bills, extraction
+field accuracy 96.4% (217/225), and 3 of 15 real bills checked against a tariff (the rest skipped with a reason). Two real bugs were found by
+the first runs and fixed with tests: (1) the guardrails rejected any finding with a negative expected amount unless the charge name contained "qta",
+but K-Electric's quarterly adjustment is a credit printed as "Uniform Quarterly Adjustment", so an error on that line was never shown (recall on it was
+67%); the rule now uses the same name matching as the comparison. (2) The SNGPL company-name pattern needed the singular "pipeline", so the name as
+printed and as the model reads it ("Sui Northern Gas Pipelines Limited") matched nothing, and SNGPL gas bills got no complaint contact (SCRUM-40); it now
+matches "Sui Northern Gas". Observations, not fixed: three clause ids per company are shared by several table rows (12 chunks share `KE-2.1-A-1a(01)`), so
+a clause id alone does not identify a row, and the quoted text is what makes a citation exact; and the extraction misreads of HAZECO's name (an
+unsupported company) are counted as wrong in the provider score.
+
+## 2026-12-11: Prompt regression tests per agent, and the final prompt versions (SCRUM-45)
+`tests/prompt/` now has fixtures and offline tests for each agent, run with the normal `pytest` (no network, no key). Extraction: the model is
+replaced by fixtures that are real hand-labelled bills (a clean IESCO bill, a K-Electric bill with its header cut off, an SNGPL gas bill), and the tests pin
+what is sent (the prompt text and the image, never the file name), that the reading comes back unchanged with its prompt version, that values the bill does not
+show stay empty, one retry on an invalid reply and a clear error after two, and that the pipeline handles each kind of bill sensibly. Grounding: the model gets the
+prompt plus exactly the verified facts, its sentence is used as written, an empty or failed reply gives the plain fallback sentence, a charge name that reads like an
+instruction appears once, on the labelled "Charge:" line after the rules, and accusatory wording from the model is replaced by the guardrails before it can be shown.
+Letter: the tone tests from SCRUM-39. `test_prompt_versions.py` fails if a prompt file has no changelog row (or the reverse), a row has no Jira key, a newer version file exists
+than the one the code loads, the "Final versions (Sprint 4)" table in `prompts/CHANGELOG.md` differs from the code, a released version was edited, or a safety rule
+(no guessing, no personal identifiers, non-accusatory, no threats, no digits) disappeared from a final prompt. Final versions: extraction v2, grounding v1, letter v2.
+`tests/prompt/test_live_prompts.py` runs the same bills against the real model, only when `RUN_LIVE_PROMPT_TESTS=1` (it spends model calls); on 2026-12-11 four of its five checks
+passed (numbers read correctly on two clear bills, missing values stay empty on the cropped bill, consumer status is never guessed, no personal identifiers). The fifth is a known
+limitation, recorded as an expected failure: extraction prompt v2 does not make the real model set `document_incomplete` on `k-electric_002`. The user is still protected, because the pipeline skips
+that bill when its tariff code and load are empty, but the flag is not reliable; fixing it needs a new prompt version (v3) with its own evaluation, which was not started because the
+versions are now tagged final.
+
+## 2026-12-11: UI polish: a history chart, shared states, and a real-browser check (SCRUM-46)
+The History page now shows a bar chart of the session's bills by billing month, switchable between units used and the amount payable by the due date.
+It is plain SVG (no chart library, nothing added to the bundle), is drawn at the width it is shown at so its text stays readable on a phone, uses two-line
+month labels so they do not overlap, and has an accessible text summary. A bill with no billing month, or with no value for the chosen measure, is left out
+and the chart says how many were left out, rather than implying data the bill did not have; with fewer than two usable bills it shows an empty-state message
+instead of a one-bar chart. Loading and error states: the History page says "Loading your bills" and, when the server cannot be reached, shows a plain
+message with a "Try again" button; a fetch that fails before any response (server down, no connection) used to surface as the browser's "Failed to fetch" and now
+reads "Could not reach the BillWakeel server. Check your connection and try again in a moment." (one `apiFetch` wrapper shared by every API call). Responsive:
+secondary buttons (Delete, Demo mode) now share one themed style with 44 px touch targets instead of browser-default grey, the three figures of a bill stay side by
+side on a phone instead of stacking, and the letter panel was restyled (dark text box, readable radio group, a button that no longer crowds the label). Checked in a real
+browser (Playwright with Chromium, installed outside the repository, not added as a dependency) at 390 px and 1280 px: no sideways overflow on Home, Upload or History, and no
+console errors. The same browser ran the whole flow against the real backend with only the model-reading call stubbed: upload, save, the four steps, the letter panel (tone
+choice, edit, changing tone keeps the edits, redraft asks first and Cancel keeps them), history, delete, the unreachable-server message and recovery, and demo mode blurring the
+file name: all passed. Not done: an automated browser test in the repository (it needs a browser dependency the team has not agreed to), dark/light theming (the app is dark only
+by design), and the water and gas screens.
+
+## 2026-12-11: A scripted, rehearsed demo with a seeded account and a recording (SCRUM-49)
+The demo is written down in `docs/demo_script.md` (story, timings, what to say, a table of what to do when something fails, and honest answers to the questions we expect), and
+it is also a program: `docs/demo/record_demo.mjs` plays the same steps in a real browser, records a video and checks each step (it reads three real bills with the model, shows a clean bill, a bill with
+a seeded GST error and its dispute letter in two tones, the bills the app refuses with their reasons, and the history chart), so a rehearsal that breaks is visible instead of
+discovered on the day. Two rehearsals on 2026-12-11 each passed all 11 checks. The "seeded demo account" is `scripts/seed_demo.py`: six months of history, sent through the normal API, built
+from a real IESCO bill with the month, units and amount changed so the chart has a trend; it is synthetic and the script says so. To make a seeded error possible in the live UI the correction
+form gained a consumer-status selector (it is only ever filled from the bill; the hint says to set it only if the bill prints it), because without it charges that depend on the status are never checked
+and no finding can appear. While preparing the demo we checked the real IESCO bills with the status set to unprotected: all three come back with no findings, but only two of them (iesco_001, iesco_002) print itemised
+charges, so only on those two do energy, duty and GST match the printed amounts (iesco_003 prints summary totals only, so nothing is compared; corrected 2026-12-11, see the lesco_003 entry); with the wrong status (protected) the same bill produces findings, which is why the hint matters. Recordings are not committed (6 to 9 MB each) and Playwright is not a project dependency: the
+script's header says how to install it outside the repository. Not done: the rehearsal on a deployed copy (nothing is deployed), and re-recording after the final merge so the video shows the last screens.
+
+## 2026-12-11: A page that is not the front of a bill gets its own message (SCRUM-46, found with a new LESCO bill)
+A real LESCO bill photographed front and back (November 2026, with the customer's personal details visible, so the images were not added to the repository) showed two things. The front
+read correctly (every printed value matched, the status "protected" was read, and none of the personal details appeared in any extracted field) and the app said what it could not check:
+the bill prints only three summary lines (Total Electricity Charges 572.41, Taxes 106.59, Current Bill 679), none of which is a charge the app calculates, so they were listed as not checked and
+the app warned that the lines do not reconcile with the printed total; the recalculated total for a 2 kW protected household with zero units is Rs. 472 (fixed charge 400 plus GST 72, which equals the
+472 the bill's own history table prints for earlier zero-unit months), while this month's bill is Rs. 679, a gap of Rs. 207 that the printed lines do not explain. That is reported as an unexplained gap, not
+as a finding, because there is no cited clause to put against it. The back page (an advertisement, time-of-use hours and instructions) was read as utility "unknown", incomplete, and skipped, but the message said "Only
+electricity bills can currently be checked", which is wrong for a page of an electricity bill. When the reader finds no bill on the page the pipeline now says "This does not look like the side of a bill that
+shows the charges ... Please upload the front of the bill" (a flat, well-lit photo or the PDF), and shows no findings.
+
+## 2026-12-11: lesco_003 added as a sample, and what "checked" means for a real bill (SCRUM-43)
+`data/samples/lesco_003` is a real LESCO bill for November 2026 (household A-1(a), protected, 2 kW, zero units, Rs. 679), supplied by the team with the customer's personal details visible. The image was
+redacted before it entered the repository: reference number, transformer, consumer ID, feeder, sub-division, name and address, meter number, all three QR codes, the barcode and its text, the bill number, the IDs in the bank
+strip and the meter reader's photo (with the reader's name and GPS line) are covered by opaque boxes, the photo was re-saved as a new JPEG with no metadata, and it keeps its original sideways orientation as a real-world case. The
+unredacted zip stays outside the repository. The hand-labelled values follow the README rules (summary lines labelled as the charges, 572.41 + 106.59 = 679). The model reads the redacted image correctly on all 15 scored fields. Looking at the full
+set with the new sample showed that "ran through the tariff check" overstates the evidence: 4 of 16 real bills run through it, but a bill that prints only summary totals (iesco_003 and lesco_003) has no charge the app can compare, so "no
+findings" there means nothing was compared. Only iesco_001 and iesco_002 have charges compared (5 of 9 printed lines each), and both match once the consumer status is set. The evaluation report now has a "Charges compared" column and says this in words.
+lesco_003 is also the clearest unexplained-gap case: the engine's Rs. 472 (fixed charge 400 plus GST 72) matches the 472 the bill's own history prints for earlier zero-unit months, but this month's bill is Rs. 679, and the bill does not print what makes up the
+extra Rs. 207, so the app reports the gap and makes no claim about it.
+
+## 2026-12-11: Gas and water are out of scope (SCRUM-35, SCRUM-50)
+The team decided on 2026-12-11 not to build gas support (SCRUM-35) or the water pilot (SCRUM-50). Gas bills (SNGPL, SSGC) are still read by the extraction agent, and a gas bill is skipped with "Only electricity bills can currently be checked";
+the four SNGPL samples stay in the golden set as the "unsupported utility" case, and the complaint contacts for SNGPL and SSGC stay (they help a user whose bill we cannot check). No tariff data, engine support or screens are planned for either
+utility. Water has no sample bill. This is a scope decision, not a failure of the stories: both Jira issues carry a comment saying so and are not part of Sprint 4.
+
+## 2026-12-11: No further distribution companies (SCRUM-36, now SCRUM-52)
+The team decided on 2026-12-11 not to add the remaining distribution companies. Electricity checking stays limited to K-Electric, IESCO and LESCO. A bill from any other company (GEPCO, FESCO, MEPCO, PESCO, HESCO, SEPCO, QESCO,
+TESCO and the HAZECO bills in the golden set) is read and then skipped with "The electricity provider is missing or unsupported"; it is never compared with another company's tariff. The reasons: the tariff rates are uniform across
+the ex-WAPDA companies under SRO 279, but electricity duty is provincial and its rules for Sindh, Khyber Pakhtunkhwa and Balochistan were not verified, each company needs its own cited source text for the clause index, and there are no real
+bills from these companies to test against (the Punjab ones could have been added with synthetic bills only). Adding one later means: a tariff source file per company, a clause extract with its own clause ids, the provider name patterns, the
+duty rule for its province, and at least one real bill. The README and the roadmap say electricity is limited to the three companies.
+
+SCRUM-36 was deleted from Jira by mistake on 2026-12-11, and Jira cannot undo a deletion. It was re-created with the same text, 3 story points, labels and assignee as SCRUM-52, with the descoped comment. Commits and decision entries that name SCRUM-36 mean this story.

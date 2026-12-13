@@ -28,7 +28,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from agents.anomaly import detect_anomalies
-from agents.extraction import ExtractionError, extract_bill
+from agents.extraction import PROMPT_VERSION, ExtractionError, extract_bill
 from crud.bills import get_bill, list_history, save_extraction
 from crud.findings import save_findings
 from models.anomaly import AnomalyFlag
@@ -40,6 +40,8 @@ from services.findings_service import compute_findings
 from services.gemini import GeminiError
 from services.guardrails import check_bill, verify_findings
 from services.tariff_engine import TariffEngineError
+from services.upload_store import discard_image
+from services.usage_guard import UsageLimitError, read_bill
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +100,15 @@ def _extraction_step(db: Session, bill, session_id: str) -> tuple[BillExtraction
             ),
         )
     try:
-        result = extract_bill(file_path=bill.file_path, content_type=bill.content_type)
+        result = read_bill(
+            session_id,
+            bill.file_path,
+            bill.content_type,
+            extract_fn=extract_bill,
+            prompt_version=PROMPT_VERSION,
+        )
+    except UsageLimitError as exc:
+        raise PipelineExtractionError(str(exc), rate_limited=True) from exc
     except GeminiError as exc:
         raise PipelineExtractionError(
             f"Reading the bill failed: {exc}", rate_limited=_is_rate_limit(exc)
@@ -108,6 +118,7 @@ def _extraction_step(db: Session, bill, session_id: str) -> tuple[BillExtraction
             f"The bill could not be read from the upload: {exc}", unreadable=True
         ) from exc
     save_extraction(db, bill.bill_id, session_id, result.extraction)
+    discard_image(db, bill.bill_id, session_id, bill.file_path)
     return result.extraction, PipelineStep(name="extraction", status="ok")
 
 
@@ -121,6 +132,19 @@ def _grounding_step(
             check_bill_values(extraction.units_consumed, extraction.sanctioned_load_kw)
         except BillValueError as exc:
             return None, PipelineStep(name="grounding", status="skipped", detail=str(exc))
+
+    if extraction.utility == "unknown":
+        # The reader found no bill on the page (a back page, a notice, a photo of
+        # something else). "Only electricity bills can be checked" would be wrong
+        # here, and the user needs to know what to do next.
+        return None, PipelineStep(
+            name="grounding",
+            status="skipped",
+            detail=(
+                "This does not look like the side of a bill that shows the charges, so it was "
+                "not checked. Please upload the front of the bill: a flat, well-lit photo or the PDF."
+            ),
+        )
 
     can_check, reasons, check_warnings = check_bill(extraction)
     if not can_check:

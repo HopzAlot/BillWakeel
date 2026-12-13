@@ -16,6 +16,7 @@ ground-truth JSON with the same base name (e.g. `hazeco_001.jpg` + `hazeco_001.j
 | k-electric_002 | K-Electric | electricity | 2026-04 | 16 | 3,232 | cropped top, time-of-use, low resolution (edge case) |
 | lesco_001 | LESCO | electricity | 2024-07 | 0 | 581 | commercial, zero units, older than tariffs on file (edge case) |
 | lesco_002 | LESCO | electricity | 2026-06 | not totalled | 97,155 | net metering, time-of-use, summary totals only (edge case) |
+| lesco_003 | LESCO | electricity | 2026-11 | 0 | 679 | protected, zero units, summary totals only, photographed sideways (edge case); bill history prints 472 for earlier zero-unit months |
 | sngpl_001 | SNGPL | gas | 2023-06 | 0.389 HM3 | 2,110 | phone photo, clear |
 | sngpl_002 | SNGPL | gas | 2023-09 | 0.430 HM3 | 1,050 | faint current reading |
 | sngpl_003 | SNGPL | gas | 2026-07 | 0.194 HM3 | 1,040 | phone photo, clear |

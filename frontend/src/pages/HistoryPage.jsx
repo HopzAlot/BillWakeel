@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import FindingsView from "../components/FindingsView";
-import { getHistory, getHistoryBill } from "../services/billApi";
+import { deleteAllMyData, deleteBill, getHistory, getHistoryBill } from "../services/billApi";
+import { resetSession } from "../services/session";
+import PrivacyNote from "../components/PrivacyNote";
+import HistoryChart from "../components/HistoryChart";
 
 function formatPkr(value) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
@@ -27,6 +30,10 @@ function HistoryPage() {
   const [detail, setDetail] = useState(null);
   const [detailError, setDetailError] = useState("");
   const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +47,7 @@ function HistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   function openBill(bill) {
     if (!bill || !isExtracted(bill)) return;
@@ -61,6 +68,41 @@ function HistoryPage() {
     setDetailError("");
   }
 
+  async function handleDeleteBill(bill) {
+    if (isDeleting) return;
+    if (!window.confirm("Delete this bill and everything saved about it? This cannot be undone.")) return;
+    setIsDeleting(true);
+    setError("");
+    try {
+      await deleteBill(bill.bill_id);
+      setBills((rows) => rows.filter((row) => row.bill_id !== bill.bill_id));
+      if (selectedId === bill.bill_id) closeBill();
+      setNotice("That bill was deleted.");
+    } catch (err) {
+      setError(err.message || "Could not delete this bill.");
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
+  async function handleDeleteAll() {
+    if (isDeleting) return;
+    if (!window.confirm("Delete all the bills saved in this browser, with their findings? This cannot be undone.")) return;
+    setIsDeleting(true);
+    setError("");
+    try {
+      const result = await deleteAllMyData();
+      resetSession();
+      setBills([]);
+      closeBill();
+      setNotice(`Deleted ${result.deleted} bill${result.deleted === 1 ? "" : "s"} and everything saved about them.`);
+    } catch (err) {
+      setError(err.message || "Could not delete your data.");
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   return (
     <main className="history-page">
       <h1>Your bill history</h1>
@@ -69,7 +111,31 @@ function HistoryPage() {
         browser data starts a fresh history.
       </p>
 
-      {error && <p role="alert" className="history-error">{error}</p>}
+      <PrivacyNote />
+
+      {notice && <p role="status">{notice}</p>}
+      {error && (
+        <div role="alert" className="history-error">
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setReloadKey((k) => k + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!bills && !error && (
+        <p role="status" className="history-loading">
+          Loading your bills…
+        </p>
+      )}
+
+      {bills && bills.length > 0 && <HistoryChart bills={bills} />}
 
       {bills && bills.length === 0 && !error && (
         <div className="history-empty" role="status">
@@ -129,6 +195,14 @@ function HistoryPage() {
                 >
                   {extracted ? (open ? "Hide details" : "View details") : "Check on the upload page"}
                 </button>
+                <button
+                  type="button"
+                  className="history-delete"
+                  disabled={isDeleting}
+                  onClick={() => handleDeleteBill(bill)}
+                >
+                  Delete this bill
+                </button>
 
                 {open && (
                   <div className="history-detail">
@@ -151,6 +225,19 @@ function HistoryPage() {
             );
           })}
         </ul>
+      )}
+
+      {bills && bills.length > 0 && (
+        <p>
+          <button
+            type="button"
+            className="history-delete-all"
+            disabled={isDeleting}
+            onClick={handleDeleteAll}
+          >
+            Delete all my data
+          </button>
+        </p>
       )}
     </main>
   );

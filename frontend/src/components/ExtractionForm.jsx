@@ -14,6 +14,14 @@ const TEXT_FIELDS = [
   ["total_payable_after_due_date", "Total payable after due date (PKR)", "number"],
 ];
 
+// Fields that can identify a household or a bill: blurred in redacted demo mode.
+const PRIVATE_FIELDS = new Set([
+  "issue_date",
+  "due_date",
+  "meter_reading_previous",
+  "meter_reading_current",
+]);
+
 function ExtractionForm({
   extraction,
   onChange,
@@ -92,8 +100,30 @@ function ExtractionForm({
         </select>
       </label>
 
+      <label className="extraction-field">
+        Consumer status (households)
+        <select
+          value={extraction.consumer_status ?? ""}
+          onChange={(event) =>
+            updateField("consumer_status", event.target.value, "text")
+          }
+        >
+          <option value="">Not printed on my bill</option>
+          <option value="lifeline">Lifeline</option>
+          <option value="protected">Protected</option>
+          <option value="unprotected">Unprotected</option>
+        </select>
+        <span className="field-hint">
+          Set this only if your bill prints it. Without it, the charges that depend on it are not checked.
+        </span>
+      </label>
+
       {TEXT_FIELDS.map(([name, label, type]) => (
-        <label className="extraction-field" key={name}>
+        <label
+          className="extraction-field"
+          key={name}
+          data-private={PRIVATE_FIELDS.has(name) ? "" : undefined}
+        >
           {label}
           <input
             type={type}
