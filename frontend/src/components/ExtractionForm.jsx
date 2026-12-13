@@ -100,6 +100,24 @@ function ExtractionForm({
         </select>
       </label>
 
+      <label className="extraction-field">
+        Consumer status (households)
+        <select
+          value={extraction.consumer_status ?? ""}
+          onChange={(event) =>
+            updateField("consumer_status", event.target.value, "text")
+          }
+        >
+          <option value="">Not printed on my bill</option>
+          <option value="lifeline">Lifeline</option>
+          <option value="protected">Protected</option>
+          <option value="unprotected">Unprotected</option>
+        </select>
+        <span className="field-hint">
+          Set this only if your bill prints it. Without it, the charges that depend on it are not checked.
+        </span>
+      </label>
+
       {TEXT_FIELDS.map(([name, label, type]) => (
         <label
           className="extraction-field"

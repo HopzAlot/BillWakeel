@@ -1172,3 +1172,10 @@ div.history-error button {
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
