@@ -706,3 +706,12 @@ bills from these companies to test against (the Punjab ones could have been adde
 duty rule for its province, and at least one real bill. The README and the roadmap say electricity is limited to the three companies.
 
 SCRUM-36 was deleted from Jira by mistake on 2026-12-11, and Jira cannot undo a deletion. It was re-created with the same text, 3 story points, labels and assignee as SCRUM-52, with the descoped comment. Commits and decision entries that name SCRUM-36 mean this story.
+
+## 2026-12-13: Low bills and sharp drops are flagged, with solar and kunda named as possible reasons (SCRUM-37)
+Two warnings were added to the Anomaly Agent. `low_bill`: an electricity bill charging under Rs 10 per unit (50 units or
+more, lifeline households excluded); the real sample bills run from about Rs 14 to Rs 70. `consumption_drop`: units at most
+half the recent median and at least 50 lower, unless the same month last year was similar. Both name solar panels and an
+unauthorised connection (kunda) as possible reasons, and the existing consumption spike now says a kunda on the user's own
+line is one possible reason. A bill cannot prove any of these, so the wording stays "possible reason" and nothing reaches
+the dispute letter. A kunda user's bill matches the units their meter recorded, so it can only show as a drop against
+history. Thresholds are provisional: no real solar or kunda bill has been tested.

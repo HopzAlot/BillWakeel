@@ -14,7 +14,7 @@ Course project for **EC-360 Software Engineering (CEP)**, NUST CEME, Fall 2026. 
    extraction (only if the bill has not been read), **Tariff-Grounding Agent**, independent **guardrails**, and the **Anomaly Agent**.
    - Grounding recalculates the bill in code from the published tariff and retrieves the exact clause for any difference.
    - The guardrails re-check every citation (the clause exists, the quoted text matches, it is in force for the bill's month) and drop anything that does not hold up.
-   - The Anomaly Agent compares the bill with your earlier bills (usage spike, amount spike, estimated reading).
+   - The Anomaly Agent compares the bill with your earlier bills (usage spike, amount spike, estimated reading, sharp drop in usage) and notes a bill that is low for its units. Where it applies it names solar panels or a kunda as possible reasons, never as fact.
 4. **Dispute-Letter Agent** (`POST /bills/{id}/letter`) drafts a letter from the verified findings only, in a tone you choose (Polite, Firm, "No More Mr. Nice Guy"). You can edit it. Code writes every fact and figure; the model writes only the connecting sentences.
 5. **Where to complain**: a verified contact for the provider, with the page it came from, and copy, print-to-PDF and e-mail actions. The app never sends anything itself.
 6. **History**: your past bills, their findings and warnings.

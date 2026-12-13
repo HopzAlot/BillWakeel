@@ -12,7 +12,9 @@ from pydantic import BaseModel
 
 
 class AnomalyFlag(BaseModel):
-    kind: Literal["consumption_spike", "amount_spike", "estimated_reading"]
+    kind: Literal[
+        "consumption_spike", "amount_spike", "estimated_reading", "low_bill", "consumption_drop"
+    ]
     billing_month: Optional[str] = None
     observed: Optional[float] = None
     baseline: Optional[float] = None
